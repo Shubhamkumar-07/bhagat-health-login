@@ -4,6 +4,11 @@ import { escapeHtml as e, renderField, fieldValues, bindFields, previewPanel } f
 import { otherRoutes } from "./other.js";
 import { attachLauncher } from "./launcher.js";
 import { configureAccount } from "./account.js";
+import { moduleLinks, moduleRoutes } from "./modules.js";
+import { loadRobin } from "./robin.js";
+const workspaceRoutes = { ...moduleRoutes, robin: loadRobin,
+  "robin-prescriptions": (ctx, isCurrent) => loadRobin(ctx, isCurrent, "prescriptions"),
+};
 
 const main = document.querySelector("#content");
 const nav = document.querySelector("#navigation");
@@ -72,6 +77,7 @@ function notify(message, failed = false) {
 }
 
 function navKey(key) {
+  if (key === "robin-prescriptions") return "robin";
   if (staffTabs.includes(key)) return "staff";
   if (serviceTabs.includes(key)) return "appointments";
   return key;
@@ -325,22 +331,30 @@ async function render() {
     if (!main.hasAttribute("aria-busy")) return;
   }
   const key = Object.hasOwn(directories, requested) || Object.hasOwn(preferenceSections, requested)
-    || Object.hasOwn(otherRoutes, requested) || requested === "departments" || requested === "payers" ? requested : "staff";
+    || Object.hasOwn(otherRoutes, requested) || Object.hasOwn(workspaceRoutes, requested) || requested === "departments" || requested === "payers" ? requested : "staff";
   const current = ++generation;
   const section = jumpToSection?.route === key ? jumpToSection.section : undefined;
   jumpToSection = undefined;
   if (modal.open) modal.close();
-  nav.innerHTML = groups.map(([label, links]) => `<div class="nav-group"><p>${label}</p>${links.map(([id, name, symbol]) =>
-    `<a href="#${id}" ${id === navKey(key) ? 'aria-current="page"' : ""}>${icon(symbol)}${name}</a>`).join("")}</div>`).join("");
-  const group = groups.find(([, links]) => links.some(([id]) => id === navKey(key)));
+  const linksFor = (links) => links.map(([id, name, symbol]) =>
+    `<a href="#${id}" ${id === navKey(key) ? 'aria-current="page"' : ""}>${icon(symbol)}${name}</a>`).join("");
+  const isWorkspace = Object.hasOwn(workspaceRoutes, key);
+  const workspacesOpen = isWorkspace || nav.querySelector(".workspace-links")?.open;
+  nav.innerHTML = `<details class="workspace-links" ${workspacesOpen ? "open" : ""}><summary>Workspaces</summary>
+    <div class="nav-group">${linksFor(moduleLinks)}</div></details>` +
+    groups.map(([label, links]) => `<div class="nav-group"><p>${label}</p>${linksFor(links)}</div>`).join("");
+  const group = (isWorkspace ? ["Workspaces", moduleLinks] : groups.find(([, links]) => links.some(([id]) => id === navKey(key))));
   document.querySelector("#breadcrumb").textContent = group[0] + " / " + group[1].find(([id]) => id === navKey(key))[1];
+  main.classList.toggle("workspace-wide", navKey(key) === "robin");
   main.setAttribute("aria-busy", "true");
   main.innerHTML = '<p class="loading" role="status">Loading workspace…</p>';
   window.scrollTo(0, 0);
 
   try {
     const preferences = preferenceSections[key];
-    if (Object.hasOwn(otherRoutes, key)) {
+    if (isWorkspace) {
+      await workspaceRoutes[key](featureContext, () => current === generation);
+    } else if (Object.hasOwn(otherRoutes, key)) {
       await otherRoutes[key](featureContext, () => current === generation);
     } else if (preferences) {
       const ids = preferences[1];
@@ -366,8 +380,7 @@ async function render() {
   }
 }
 
-const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog };
-attachLauncher(featureContext, (route, section) => {
+function navigate(route, section) {
   if (location.hash === "#" + route && section && document.getElementById("section-" + section)) {
     document.getElementById("section-" + section).scrollIntoView({ block: "start" });
     return;
@@ -378,7 +391,10 @@ attachLauncher(featureContext, (route, section) => {
   } else {
     location.hash = route;
   }
-});
+}
+
+const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog, navigate };
+attachLauncher(featureContext, navigate);
 
 async function signOut(event) {
   event?.preventDefault();

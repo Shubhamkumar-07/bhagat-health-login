@@ -119,7 +119,7 @@ export function csvString(rows) {
   }).join(",")).join("\r\n");
 }
 
-function downloadCsv(filename, rows) {
+export function downloadCsv(filename, rows) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(new Blob(["\uFEFF", csvString(rows)], { type: "text/csv;charset=utf-8" }));
   link.href = url;

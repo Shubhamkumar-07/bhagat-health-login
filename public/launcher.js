@@ -1,14 +1,14 @@
-const shortcuts = [
-  ["Front desk", "Registration settings", "clinic", "calendar", "registration"],
-  ["Lab", "Lab preferences", "lab", "lab"],
-  ["Doctor", "Ophthalmic library", "eye-library", "eye"],
-  ["Admin", "Staff directory", "staff", "people"],
-  ["Reports", "Compare branches", "compare-branches", "chart"],
-  ["IPD", "Discharge sheet settings", "clinic", "clinic", "discharge-print"],
-  ["Pharmacy", "Pharmacy preferences", "pharmacy", "pharmacy"],
-];
+import { moduleLinks } from "./modules.js";
+
+const descriptions = {
+  doctor: "Consultation queue", frontdesk: "Booking and check-in", admin: "Clinic settings",
+  "lab-workspace": "Lab requests", ipd: "Inpatient list", reports: "Worklist and branch reports",
+  "pharmacy-workspace": "Pharmacy requests", robin: "Clinic analytics",
+};
 
 const updates = [
+  ["robin", "major", "Explore Robin Insights", "Review patient, appointment, and prescription trends in the new Robin workspace.",
+    "Use the date, persona, and visit filters to see how the reference metrics change.", "robin"],
   ["templates", "major", "Build reusable forms", "Create Doctor and IPD forms with a field palette and rich-text editor.",
     "Open a saved form to edit its layout, or preview and print a blank or filled copy.", "form-templates"],
   ["compare", "major", "Compare branch totals", "Review registrations and billed and collected amounts for a selected date range.",
@@ -21,7 +21,7 @@ const updates = [
     "Upload the header and footer images, then preview the print and PDF layouts independently.", "clinic"],
 ];
 const routeNames = {
-  "form-templates": "Open form templates", "compare-branches": "Open branch reports", "merge-patients": "Open patient merges",
+  robin: "Open Robin Insights", "form-templates": "Open form templates", "compare-branches": "Open branch reports", "merge-patients": "Open patient merges",
   "eye-library": "Open ophthalmic library", clinic: "Open clinic preferences",
 };
 
@@ -37,10 +37,9 @@ export function attachLauncher(ctx, navigate) {
     dialog.innerHTML = `<div class="launcher-header"><div><h2 id="launcher-title">Apps & updates</h2><p>Shortcuts to Bhagat Health tools</p></div>
       <button type="button" class="icon-button dialog-close" aria-label="Close apps and updates" autofocus>×</button></div>
       <nav class="shortcut-grid" aria-label="Application shortcuts">
-        ${shortcuts.map(([label, description, route, symbol, section]) => `<a href="#${route}" ${section ? `data-section="${section}"` : ""}>
-          ${icon(symbol)}<strong>${label}</strong><small>${description}</small></a>`).join("")}
-        <button type="button" id="launcher-guide" class="shortcut">${icon("bill")}<strong>Training</strong><small>Quick-start guide</small></button>
-      </nav>
+        ${moduleLinks.map(([route, label, symbol]) => `<a href="#${route}">
+          ${icon(symbol)}<strong>${label}</strong><small>${descriptions[route]}</small></a>`).join("")}
+      </nav><div class="launcher-guide-trigger"><button type="button" id="launcher-guide" class="link-button" aria-controls="launcher-help" aria-expanded="false">Quick-start guide</button></div>
       <div id="launcher-help" hidden class="launcher-guide"><h3>Quick-start guide</h3><ol>
         <li>Use Staff and Services to set up your clinic directory and appointment services.</li>
         <li>Open Preferences to configure billing, pharmacy, lab and print layouts.</li>
@@ -58,6 +57,7 @@ export function attachLauncher(ctx, navigate) {
     dialog.querySelector("#launcher-guide").onclick = () => {
       const guide = dialog.querySelector("#launcher-help");
       guide.hidden = !guide.hidden;
+      dialog.querySelector("#launcher-guide").setAttribute("aria-expanded", String(!guide.hidden));
       if (!guide.hidden) {
         guide.tabIndex = -1;
         guide.focus();

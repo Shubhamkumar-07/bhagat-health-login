@@ -8,7 +8,7 @@ const clinicDate = new Intl.DateTimeFormat("en-CA", {
 const sections = new Set(["staff", "referrals", "vendors", "appointments", "other-services",
   "clinic", "registration", "discharge-print", "lab-print", "billing", "bill-print",
   "pharmacy", "pharmacy-print", "lab", "departments", "payers",
-  "form-templates", "eye-library", "branch-totals", "update-preferences"]);
+  "form-templates", "eye-library", "branch-totals", "update-preferences", "clinic-worklist"]);
 const encoder = new TextEncoder();
 const lifetime = 8 * 60 * 60;
 const sessionCookie = "__Host-bhagat_session";
@@ -192,6 +192,10 @@ async function persistSection(db, section, value, revision) {
   return Boolean(result.meta.changes);
 }
 
+function validCalendarDay(day) {
+  return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day;
+}
+
 function validAdditionalSection(section, value) {
   const str = (text, max) => typeof text === "string" && text.trim().length > 0 && text.length <= max;
   const validRows = (limit, validate) => Array.isArray(value) && value.length <= limit &&
@@ -200,12 +204,20 @@ function validAdditionalSection(section, value) {
   if (section === "appointments") return validRows(10000, (row) => row.serviceId === undefined ||
     (typeof row.serviceId === "string" && (row.serviceId === "" || /^[0-9A-Za-z-]{1,40}$/.test(row.serviceId)))) &&
     new Set(value.map((row) => (row.serviceId || row.id).toLowerCase())).size === value.length;
+  if (section === "clinic-worklist") return validRows(4000, (row) => str(row.label, 120) &&
+    typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && validCalendarDay(row.date) &&
+    typeof row.time === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.time) && str(row.service, 64) &&
+    typeof row.doctor === "string" && row.doctor.length <= 64 &&
+    ["Booked", "Arrived", "In consultation", "Reviewed"].includes(row.visit) &&
+    ["", "Requested", "Processing", "Completed"].includes(row.lab) &&
+    ["", "Requested", "Admitted", "Discharged"].includes(row.ipd) &&
+    ["", "Requested", "Preparing", "Completed"].includes(row.pharmacy));
   if (section === "form-templates") return validRows(200, (row) => str(row.name, 120) &&
     ["Doctor", "IPD", "Both"].includes(row.access) && str(row.html, 48_000));
   if (section === "eye-library") return validRows(500, (row) => str(row.label, 140) && str(row.category, 40));
   if (section === "branch-totals") return validRows(2500, (row) => str(row.branch, 120) &&
     typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) &&
-    Number.isFinite(Date.parse(row.date)) && new Date(row.date).toISOString().slice(0, 10) === row.date &&
+    validCalendarDay(row.date) &&
     [row.registrations, row.billedPatients, row.billed, row.collected]
       .every((number) => Number.isSafeInteger(number) && number >= 0 && number <= 1_000_000_000_000)) &&
     new Set(value.map((row) => JSON.stringify([row.branch.toLowerCase().trim(), row.date]))).size === value.length;
