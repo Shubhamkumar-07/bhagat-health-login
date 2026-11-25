@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Sign in to the Bhagat Health clinic workspace.">
+    <meta name="theme-color" content="#edf4e9">
+    <title>Sign in · Bhagat Health</title>
+    <link rel="icon" type="image/webp" href="assets/bhagat-health-logo.webp">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="login.js"></script>
+  </head>
+  <body>
+    <main class="page">
+      <div class="login-card">
+        <section class="auth" aria-labelledby="sign-in-title">
+          <div class="auth-content">
+            <div class="brand">
+              <img src="assets/bhagat-health-logo.webp" alt="" width="56" height="56">
+              <span>Bhagat <strong>Health</strong></span>
+            </div>
+
+            <div class="auth-heading">
+              <h1 id="sign-in-title">Welcome back</h1>
+              <p>Sign in to your clinic workspace.</p>
+            </div>
+
+            <form id="login-form" method="post">
+              <div class="field">
+                <label for="email">Email address</label>
+                <input id="email" type="email" placeholder="you@example.com" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+              </div>
+
+              <div class="field">
+                <label for="password">Password</label>
+                <div class="password-field">
+                  <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+                  <button class="password-toggle" type="button" aria-label="Show password" aria-controls="password" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/>
+                      <circle cx="12" cy="12" r="2.5"/>
+                      <path class="eye-slash" d="m4 4 16 16"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-options">
+                <label class="remember" for="remember-email">
+                  <input id="remember-email" type="checkbox">
+                  Remember my email
+                </label>
+                <button class="text-button" type="button" id="forgot-password">Forgot password?</button>
+              </div>
+
+              <button class="submit-button" type="submit" disabled>
+                Sign in
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 12h15m-6-6 6 6-6 6"/>
+                </svg>
+              </button>
+              <p class="form-status" id="login-status" role="status"></p>
+            </form>
+
+            <p class="account-help">Need account access? Contact your clinic administrator.</p>
+          </div>
+        </section>
+
+        <aside class="intro" aria-labelledby="intro-title">
+          <div class="intro-heading">
+            <h2 id="intro-title">More time for<br><em>patient care.</em></h2>
+            <p>One workspace for your clinic’s daily work, from patient records to follow-up visits.</p>
+          </div>
+          <img class="clinic-photo" src="assets/clinic-workspace.webp" alt="" width="1200" height="707" fetchpriority="high">
+        </aside>
+      </div>
+
+      <footer class="site-footer">© Bhagat Health</footer>
+    </main>
+
+    <dialog id="password-help" aria-labelledby="password-help-title">
+      <h2 id="password-help-title">Forgot your password?</h2>
+      <p>Contact your clinic administrator for help resetting your password.</p>
+      <form method="dialog">
+        <button class="submit-button" autofocus>Back to sign in</button>
+      </form>
+    </dialog>
+  </body>
+</html>
