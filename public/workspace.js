@@ -1,8 +1,9 @@
-import { groups, directories, staffTabs, serviceTabs, defaults, settings, editorFields } from "./schema.js";
+import { groups, directories, staffTabs, serviceTabs, defaults, settings, editorFields, importedServiceOwners } from "./schema.js";
 import { escapeHtml as e, renderField, fieldValues, bindFields, previewPanel } from "./forms.js";
 
 import { otherRoutes } from "./other.js";
 import { attachLauncher } from "./launcher.js";
+import { configureAccount } from "./account.js";
 
 const main = document.querySelector("#content");
 const nav = document.querySelector("#navigation");
@@ -48,6 +49,7 @@ async function api(path, method = "GET", data) {
     throw new Error("Sign in to continue.");
   }
   const result = await response.json().catch(() => ({}));
+  if (response.status === 403 && result.code === "password_expired") location.reload();
   if (!response.ok) throw new Error(result.error ?? "The workspace is temporarily unavailable.");
   return result;
 }
@@ -107,8 +109,8 @@ function renderRows(key, rows, offset, staffList) {
   if (serviceTabs.includes(key)) {
     const valid = key === "appointments";
     return makeTable(["Code", "Service ID", "Service name", "Price", "GST (%)", "Priority", "Service owner", "Service colour", ...(valid ? ["Valid till"] : []), "Actions"],
-      rows.map((row) => `<tr><td>${readable(row.code)}</td><td class="record-id">${e(row.id)}</td><th scope="row">${e(row.name)}</th>
-        <td class="numeric">${money.format(row.price)}</td><td class="numeric">${e(row.gst)}%</td><td><span class="tag">${e(row.priority)}</span></td>
+      rows.map((row) => `<tr><td>${readable(row.code)}</td><td class="record-id">${e(row.serviceId || row.id)}</td><th scope="row">${e(row.name)}</th>
+        <td class="numeric">${money.format(row.price)}</td><td class="numeric">${e(row.gst)}%</td><td><span class="tag">${e(valid ? ({ None: "0", "1-High": "1", "2-Medium": "2", "3-Low": "3" }[row.priority] ?? row.priority) : row.priority)}</span></td>
         <td>${readable(doctor(row.owner))}</td><td>${/^#[0-9a-f]{6}$/i.test(row.color) ? `<span class="color-chip" style="--swatch:${row.color}"></span>${e(row.color)}` : "—"}</td>
         ${valid ? `<td>${e(row.valid)} days</td>` : ""}<td>${actionButtons(row)}</td></tr>`).join(""));
   }
@@ -218,6 +220,10 @@ function renderDirectory(key, model, staffList) {
   };
 
   const persist = async (value, row) => {
+    if (key === "appointments" && value.serviceId && model.value.some((item) => item.id !== row?.id &&
+      String(item.serviceId || item.id).toLowerCase() === value.serviceId.toLowerCase())) {
+      throw new Error("This service ID is already in use.");
+    }
     const id = row?.id ?? "BH-" + crypto.randomUUID().slice(0, 8).toUpperCase();
     const records = model.value.map((item) => item.id === id ? { ...row, ...value, id } :
       key === "payers" && value.default ? { ...item, default: false } : item);
@@ -348,7 +354,8 @@ async function render() {
       const [model, staffModel] = await Promise.all([get(key, defaults[key]),
         serviceTabs.includes(key) || key === "departments" ? get("staff", defaults.staff) : Promise.resolve({ value: [] })]);
       if (current !== generation) return;
-      renderDirectory(key, model, staffModel.value);
+      const owners = key === "appointments" ? [...importedServiceOwners, ...staffModel.value] : staffModel.value;
+      renderDirectory(key, model, owners);
     }
   } catch (error) {
     if (current !== generation) return;
@@ -373,9 +380,23 @@ attachLauncher(featureContext, (route, section) => {
   }
 });
 
-document.querySelector("#logout-form").onsubmit = async (event) => {
-  event.preventDefault();
+async function signOut(event) {
+  event?.preventDefault();
   try { await api("/api/logout", "POST"); location.replace("/"); } catch (error) { notify(error.message, true); }
-};
-window.addEventListener("hashchange", render);
-render();
+}
+
+document.querySelector("#logout-form").onsubmit = signOut;
+const updateAccount = configureAccount({ main, api, signOut });
+async function start() {
+  try {
+    const status = await api("/api/session");
+    if (!updateAccount(status)) return;
+    window.addEventListener("hashchange", render);
+    render();
+  } catch (error) {
+    main.removeAttribute("aria-busy");
+    main.innerHTML = `<div class="panel empty"><p>${e(error.message)}</p><button class="secondary" type="button">Try again</button></div>`;
+    main.querySelector("button").onclick = start;
+  }
+}
+start();

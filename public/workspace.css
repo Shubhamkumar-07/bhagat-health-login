@@ -206,3 +206,39 @@ dialog::backdrop { background: #17392c88; }
   body:has(#print-sheet) > :not(#print-sheet) { display: none !important; }
   #print-sheet { position: static; width: auto; border: 0; padding: 0; }
 }
+
+#open-account { padding: 3px 5px; border-radius: 30px; font-size: inherit; font-weight: 650; }
+#open-account:hover { background: #eaf3e6; }
+#open-account .account-initials { position: relative; }
+#open-account.expiry-soon .account-initials::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px;
+  background: #bd711c; border: 2px solid #f9fbf7; border-radius: 50%;
+}
+#account-dialog.account-menu {
+  position: fixed; inset: 64px clamp(10px, 3vw, 44px) auto auto;
+  width: min(420px, calc(100% - 20px)); margin: 0; padding: 0; border-radius: 16px;
+}
+.account-menu::backdrop { background: #16362660; }
+.account-menu-heading {
+  background: #e4efdf; padding: 18px; display: flex; gap: 11px; align-items: flex-start;
+}
+.account-menu-heading > div { flex: 1; min-width: 0; }
+.account-menu-heading h2 { margin-bottom: 4px; }
+.account-menu-heading strong { font-size: .91rem; }
+.account-menu-heading p { color: var(--muted); margin: 4px 0 0; overflow-wrap: anywhere; font-size: .83rem; }
+.account-menu-heading .account-initials { width: 38px; height: 38px; flex: 0 0 38px; }
+.account-menu-heading .dialog-close { flex: 0 0 35px; }
+.account-menu-body { padding: 15px 18px 18px; }
+.password-expiry {
+  margin: 0; padding: 12px; color: #224c37; background: #eff6eb; border: 1px solid #d7e8d5; border-radius: 8px;
+  font-size: .9rem; font-weight: 650; line-height: 1.4;
+}
+.password-expiry.expiry-warning { color: #784708; background: #fff5e1; border-color: #efd6a0; }
+.account-menu-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.password-fields { display: grid; gap: 13px; margin-top: 14px; }
+
+@media (max-width: 620px) {
+  #open-account { font-size: 0; gap: 0; }
+  #open-account .account-initials { font-size: .72rem; }
+  #account-dialog.account-menu { top: 52px; }
+}

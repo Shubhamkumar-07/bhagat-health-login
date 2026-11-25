@@ -22,12 +22,13 @@
       <form id="logout-form"><button class="quiet signout" type="submit"><span aria-hidden="true">↪</span> Sign out</button></form>
     </aside>
     <div class="stage">
-      <header class="topbar"><span id="breadcrumb">Clinic workspace</span><div class="topbar-actions"><button id="open-launcher" class="secondary" type="button" aria-haspopup="dialog">Apps &amp; updates</button><span class="account"><span class="account-initials">BH</span> Administrator</span></div></header>
+      <header class="topbar"><span id="breadcrumb">Clinic workspace</span><div class="topbar-actions"><button id="open-launcher" class="secondary" type="button" aria-haspopup="dialog">Apps &amp; updates</button><button type="button" id="open-account" class="account quiet" aria-haspopup="dialog" aria-label="Account settings"><span class="account-initials" aria-hidden="true">BH</span> Administrator</button></div></header>
       <main id="content" tabindex="-1" aria-busy="true"><p>Loading workspace…</p></main>
       <p class="toast" id="toast" role="status"></p>
     </div>
   </div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <dialog id="account-dialog" aria-labelledby="account-title"></dialog>
   <dialog id="workspace-launcher" aria-labelledby="launcher-title"></dialog>
 </body>
 </html>

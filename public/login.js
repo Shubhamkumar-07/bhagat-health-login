@@ -7,6 +7,11 @@ const status = document.querySelector("#login-status");
 const passwordHelp = document.querySelector("#password-help");
 const storageKey = "bhagat-health:remembered-email";
 
+if (new URLSearchParams(location.search).get("password") === "changed") {
+  status.textContent = "Password changed. Sign in with your new password.";
+  history.replaceState(null, "", location.pathname);
+}
+
 try {
   const rememberedEmail = localStorage.getItem(storageKey);
   if (rememberedEmail) {

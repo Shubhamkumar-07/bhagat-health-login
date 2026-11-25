@@ -20,7 +20,7 @@ export const staff = [
   ["Nisha Patel", "Front desk"], ["Farhan Ali", "Front desk"], ["Anita Shah", "Front desk"],
 ].map(([name, role], i) => ({ id: "BH-" + (101 + i), name, role, email: "", phone: "" }));
 
-const services = [
+const formerServices = [
   ["25", "Back dues · OT", 1, 0], ["", "Back dues · Medicine", 1, 0], ["01", "Eye test · Clinic", 200, 20],
   ["02", "Follow-up", 0, 0], ["3", "Eye camp", 50, 1], ["4", "Biometry · Right eye", 400, 1],
   ["5", "Biometry · Left eye", 400, 1], ["6", "Emergency visit", 500, 20], ["7", "Syringing · Both eyes", 300, 1],
@@ -33,13 +33,54 @@ const services = [
   ["22", "YAG laser capsulotomy · One eye", 1500, 1], ["23", "YAG laser capsulotomy · Both eyes", 3000, 0],
   ["25", "Intravitreal injection · Both eyes", 20000, 0], ["24", "YAG laser PI · One eye", 1500, 0],
 ];
+export const formerAppointmentServices = formerServices.map(([code, name, price, valid], i) => ({
+  id: "BH-S" + (101 + i), code, name, price, valid, gst: 0, color: "",
+  priority: i < 2 ? "None" : i === 26 ? "2-Medium" : "1-High", owner: i === 22 || i === 25 ? "BH-103" : "BH-101",
+}));
+
+export const importedServiceOwners = [
+  { id: "catalogue-niraj", name: "Dr Kumar Niraj", role: "Doctor" },
+  { id: "catalogue-anuraj", name: "Dr Anuraj Kumar", role: "Doctor" },
+];
+
+const catalogue = [
+  ["5031054771", "BACKDUES OT"],
+  ["5031054772", "BACK DUED MEDICINE"],
+  ["5029229188", "EYE TEST DR NIRAJ"],
+  ["5029229426", "FOLLOW UP"],
+  ["5029239390", "EYE CAMP"],
+  ["5029255168", "BIOMETRY RIGHT EYE"],
+  ["5029255169", "BIOMETRY LEFT EYE"],
+  ["5029255619", "ENMERGENCY VISIT"],
+  ["5029569120", "SLYING BOTH EYE"],
+  ["5029569121", "SCLAMIR TEST"],
+  ["5029649689", "OT DATE ADV"],
+  ["5029745720", "VISION TEST DR NIRAJ"],
+  ["5029797967", "EYE WASH ONE EYE"],
+  ["5029797968", "EYE WASH BOTH EYE"],
+  ["5030511113", "EYETEST DR ANURAG"],
+  ["5030511114", "GENERAL TEST DR ANURAG"],
+  ["5030530549", "EYE TEST DR PANKAJ"],
+  ["5030530551", "VISION TEST DR PANKAJ"],
+  ["5030646086", "TONOMETRY"],
+  ["5030697222", "NCT BOTH EYES"],
+  ["5030775352", "fundus examination"],
+  ["5030955008", "SUB CONGITIVAL INJECTION"],
+  ["5031016222", "INTRAVETRAL INJECTION ONE EYE", "catalogue-anuraj"],
+  ["5031054749", "Yak laser capsulotomyone eye"],
+  ["5031054750", "Yak laser capsulotomy both eye"],
+  ["5031054752", "INTRAVETRAL INJECTION BOTH EYE", "catalogue-anuraj"],
+  ["5031054751", "Yak laser pi one eye"],
+];
+
+export const appointmentServices = catalogue.map(([serviceId, name, owner = "catalogue-niraj"], index) => ({
+  ...formerAppointmentServices[index], serviceId, name: index < 2 ? name : name + " (HSN CODE 9993)", owner,
+}));
+
 const otherServices = [["17", "Random blood sugar", 50, 0, "#000000"], ["18", "Foreign body removal", 300, 0, "#de1010"], ["19", "OPD fee update", 100, 0, "#cc0404"]];
 export const defaults = {
   staff, referrals: [], vendors: [], departments: [{ id: "department-1", name: "Ophthalmology", head: "BH-101", type: "Ophthalmology", location: "Eye clinic" }], payers: [],
-  appointments: services.map(([code, name, price, valid], i) => ({
-    id: "BH-S" + (101 + i), code, name, price, valid, gst: 0, color: "",
-    priority: i < 2 ? "None" : i === 26 ? "2-Medium" : "1-High", owner: i === 22 || i === 25 ? "BH-103" : "BH-101"
-  })),
+  appointments: appointmentServices,
   "other-services": otherServices.map(([code, name, price, valid, color], i) => ({
     id: "BH-S" + (201 + i), code, name, price, valid, gst: 0, color, priority: "1-High", owner: "BH-101"
   })),
@@ -130,7 +171,9 @@ export function editorFields(key, doctors) {
     f("email", "Email", "email"), f("phone", "Phone number", "tel"),
   ];
   if (serviceTabs.includes(key)) return [
-    f("code", "Code"), name("Service name"), f("price", "Price (₹)", "number", 0, { required: true, min: 0, step: 0.01 }),
+    f("code", "Code"),
+    ...(key === "appointments" ? [f("serviceId", "Service ID", "text", "", { pattern: "[0-9A-Za-z\\-]{1,40}", placeholder: "Automatic if blank" })] : []),
+    name("Service name"), f("price", "Price (₹)", "number", 0, { required: true, min: 0, step: 0.01 }),
     f("gst", "GST (%)", "number", 0, { required: true, min: 0, max: 100, step: 0.01 }),
     f("priority", "Priority", "select", "None", { options: ["None", "1-High", "2-Medium", "3-Low"] }),
     doc("owner", "Service owner"), f("color", "Service colour (hex)", "text", "", { pattern: "#[0-9a-fA-F]{6}", placeholder: "#216040" }),

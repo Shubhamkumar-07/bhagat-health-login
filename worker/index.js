@@ -1,4 +1,10 @@
 const account = "admin@bhagathealth.example";
+const credentialSection = "admin-password";
+const starterPasswordChangedOn = "2026-11-25";
+const dayMillis = 86_400_000;
+const clinicDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+});
 const sections = new Set(["staff", "referrals", "vendors", "appointments", "other-services",
   "clinic", "registration", "discharge-print", "lab-print", "billing", "bill-print",
   "pharmacy", "pharmacy-print", "lab", "departments", "payers",
@@ -25,61 +31,140 @@ async function digest(token) {
   return hex(await crypto.subtle.digest("SHA-256", encoder.encode(token)));
 }
 
-async function verify(password, env) {
+async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const candidate = hex(await crypto.subtle.deriveBits({
-    name: "PBKDF2", salt: encoder.encode(env.ADMIN_PASSWORD_SALT), iterations: 100000, hash: "SHA-256",
+  return hex(await crypto.subtle.deriveBits({
+    name: "PBKDF2", salt: encoder.encode(salt), iterations: 100000, hash: "SHA-256",
   }, key, 256));
+}
+
+async function verify(password, credential) {
+  const candidate = await passwordHash(password, credential.salt);
   let mismatch = 0;
-  for (let i = 0; i < 64; i++) mismatch |= candidate.charCodeAt(i) ^ env.ADMIN_PASSWORD_HASH.charCodeAt(i);
+  for (let i = 0; i < 64; i++) mismatch |= candidate.charCodeAt(i) ^ credential.hash.charCodeAt(i);
   return mismatch === 0;
+}
+
+async function getCredential(env) {
+  const { value, revision } = await readSection(env.DB, credentialSection);
+  return { ...(value ?? { hash: env.ADMIN_PASSWORD_HASH, salt: env.ADMIN_PASSWORD_SALT, changedOn: starterPasswordChangedOn }), revision };
+}
+
+function dayInClinic(now) {
+  const parts = clinicDate.formatToParts(new Date(now * 1000));
+  return ["year", "month", "day"].map((type) => parts.find((part) => part.type === type).value).join("-");
+}
+
+function accountStatus(credential, now) {
+  const [year, month, day] = credential.changedOn.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month + 6, 0)).getUTCDate();
+  const expires = new Date(Date.UTC(year, month + 5, Math.min(day, lastDay)));
+  const daysRemaining = Math.round((expires.getTime() - Date.parse(dayInClinic(now))) / dayMillis);
+  return { email: account, changedOn: credential.changedOn, expiresOn: expires.toISOString().slice(0, 10),
+    daysRemaining, mustChangePassword: daysRemaining <= 0 };
 }
 
 function cookie(value, maxAge) {
   return `${sessionCookie}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 }
 
-async function getSession(request, db, now) {
+function sessionHash(token, credential) {
+  // Honor existing cookies for the starter password. A rotation changes the session namespace.
+  return digest(credential.revision ? `${token}:${credential.salt}` : token);
+}
+
+async function getSession(request, db, now, credential) {
   const found = request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-bhagat_session=([a-f0-9]{64})(?:;|$)/);
   if (!found) return null;
-  const hash = await digest(found[1]);
+  const hash = await sessionHash(found[1], credential);
   const session = await db.prepare("SELECT token_hash FROM workspace_sessions WHERE token_hash=? AND expires>?")
     .bind(hash, now).first();
   return session?.token_hash ?? null;
 }
 
+function takePasswordAttempt(db, bucket) {
+  return db.prepare(`INSERT INTO login_limits(bucket, attempts) VALUES (?, 1)
+    ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<12 RETURNING attempts`).bind(bucket).first();
+}
+
 async function login(request, env, now) {
-  const { email, password } = await request.json();
+  const { email, password } = await request.json() ?? {};
   if (typeof email !== "string" || typeof password !== "string" || !password || password.length > 256) {
     return json({ error: "Enter a valid email address and password." }, 400);
   }
-  if (!/^[a-f0-9]{64}$/.test(env.ADMIN_PASSWORD_HASH ?? "") || !env.ADMIN_PASSWORD_SALT) {
+  const credential = await getCredential(env);
+  if (!/^[a-f0-9]{64}$/.test(credential.hash ?? "") || !credential.salt) {
     return json({ error: "Sign-in is temporarily unavailable." }, 503);
   }
 
   const bucket = Math.floor(now / 300);
   const db = env.DB;
-  const limit = await db.prepare(`INSERT INTO login_limits(bucket, attempts) VALUES (?, 1)
-    ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<12 RETURNING attempts`).bind(bucket).first();
-  if (!limit) return json({ error: "Too many attempts. Try again in a few minutes." }, 429);
-  const correctPassword = await verify(password, env);
+  if (!await takePasswordAttempt(db, bucket)) {
+    return json({ error: "Too many attempts. Try again in a few minutes." }, 429);
+  }
+  const correctPassword = await verify(password, credential);
   if (!correctPassword || email.trim().toLowerCase() !== account) {
     return json({ error: "Email address or password is incorrect." }, 401);
   }
 
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const previous = await getSession(request, db, now);
+  const previous = await getSession(request, db, now, credential);
   await db.batch([
     db.prepare("DELETE FROM login_limits WHERE bucket<=?").bind(bucket),
     db.prepare("DELETE FROM workspace_sessions WHERE expires<=? OR token_hash=?").bind(now, previous ?? ""),
-    db.prepare("INSERT INTO workspace_sessions(token_hash, expires) VALUES (?, ?)").bind(await digest(token), now + lifetime),
+    db.prepare("INSERT INTO workspace_sessions(token_hash, expires) VALUES (?, ?)")
+      .bind(await sessionHash(token, credential), now + lifetime),
   ]);
-  return json({ email: account }, 200, { "Set-Cookie": cookie(token, lifetime) });
+  return json(accountStatus(credential, now), 200, { "Set-Cookie": cookie(token, lifetime) });
+}
+
+async function changePassword(request, db, credential, now) {
+  const { currentPassword, newPassword } = await request.json() ?? {};
+  if (typeof currentPassword !== "string" || !currentPassword.length || currentPassword.length > 256 ||
+    typeof newPassword !== "string" || newPassword.length < 15 || newPassword.length > 256 || !newPassword.trim()) {
+    return json({ error: "Enter your current password and a new password with 15 to 256 characters." }, 400);
+  }
+  if (!await takePasswordAttempt(db, Math.floor(now / 300))) {
+    return json({ error: "Too many attempts. Try again in a few minutes." }, 429);
+  }
+  if (!await verify(currentPassword, credential)) {
+    return json({ error: "The current password is incorrect." }, 400);
+  }
+  if (newPassword === currentPassword) return json({ error: "Choose a different password." }, 400);
+
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const next = { hash: await passwordHash(newPassword, salt), salt, changedOn: dayInClinic(now) };
+  if (!await persistSection(db, credentialSection, next, credential.revision)) {
+    return json({ error: "The password has changed in another session. Sign in again." }, 409);
+  }
+  return json(accountStatus(next, now), 200, { "Set-Cookie": cookie("", 0) });
 }
 
 async function readSection(db, section) {
   const row = await db.prepare("SELECT content, revision FROM workspace_sections WHERE section=?").bind(section).first();
   return row ? { value: JSON.parse(row.content), revision: row.revision } : { value: null, revision: 0 };
+}
+
+const appointmentUpgrade = new Map(formerAppointmentCatalog.map((row, index) => [row.id, {
+  previous: row, imported: appointmentCatalog[index],
+}]));
+
+function withAppointmentCatalogue(rows) {
+  if (!Array.isArray(rows)) return appointmentCatalog;
+  const reserved = new Set(rows.flatMap((row) => {
+    const id = row?.serviceId || row?.id;
+    return typeof id === "string" ? [id.toLowerCase()] : [];
+  }));
+  return rows.map((row) => {
+    const match = appointmentUpgrade.get(row.id);
+    if (!match || Object.hasOwn(row, "serviceId")) return row;
+    const { previous, imported } = match;
+    const updated = { ...row, serviceId: reserved.has(imported.serviceId) ? "" : imported.serviceId };
+    for (const key of ["name", "owner"]) {
+      if (row[key] === previous[key] || row[key] === undefined) updated[key] = imported[key];
+    }
+    return updated;
+  });
 }
 
 async function writeSection(request, db, section) {
@@ -112,6 +197,9 @@ function validAdditionalSection(section, value) {
   const validRows = (limit, validate) => Array.isArray(value) && value.length <= limit &&
     value.every((row) => row && str(row.id, 64) && validate(row)) &&
     new Set(value.map((row) => row.id)).size === value.length;
+  if (section === "appointments") return validRows(10000, (row) => row.serviceId === undefined ||
+    (typeof row.serviceId === "string" && (row.serviceId === "" || /^[0-9A-Za-z-]{1,40}$/.test(row.serviceId)))) &&
+    new Set(value.map((row) => (row.serviceId || row.id).toLowerCase())).size === value.length;
   if (section === "form-templates") return validRows(200, (row) => str(row.name, 120) &&
     ["Doctor", "IPD", "Both"].includes(row.access) && str(row.html, 48_000));
   if (section === "eye-library") return validRows(500, (row) => str(row.label, 140) && str(row.category, 40));
@@ -192,15 +280,24 @@ export default {
         return ["GET", "HEAD"].includes(method) ? asset(path === "/" ? "/index.html" : path, method) : json({ error: "Method not allowed." }, 405);
       }
 
-      const token = await getSession(request, env.DB, now);
+      const credential = await getCredential(env);
+      const token = await getSession(request, env.DB, now, credential);
       if (path === "/workspace" && !token) {
         return new Response(null, { status: 303, headers: { ...headers, Location: "/" } });
       }
       if (!token) return json({ error: "Sign in to continue." }, 401);
-      if (path === "/api/session" && method === "GET") return json({ email: account });
+      const status = accountStatus(credential, now);
+      if (path === "/api/session" && method === "GET") return json(status);
       if (path === "/api/logout" && method === "POST") {
         await env.DB.prepare("DELETE FROM workspace_sessions WHERE token_hash=?").bind(token).run();
         return json({}, 200, { "Set-Cookie": cookie("", 0) });
+      }
+
+      if (path === "/api/change-password" && method === "POST") {
+        return await changePassword(request, env.DB, credential, now);
+      }
+      if (path.startsWith("/api/") && status.mustChangePassword) {
+        return json({ code: "password_expired", error: "Change your password to continue." }, 403);
       }
 
       if (path === "/api/patient-merges") return await patientMerges(request, env.DB, now);
@@ -208,7 +305,11 @@ export default {
       if (path.startsWith("/api/sections/")) {
         const section = path.slice("/api/sections/".length);
         if (!sections.has(section)) return json({ error: "Section not found." }, 404);
-        if (method === "GET") return json(await readSection(env.DB, section));
+        if (method === "GET") {
+          const result = await readSection(env.DB, section);
+          if (section === "appointments") result.value = withAppointmentCatalogue(result.value);
+          return json(result);
+        }
         if (method === "PUT") return await writeSection(request, env.DB, section);
       }
 
