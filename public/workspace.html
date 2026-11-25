@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eef4e9">
+  <title>Clinic workspace · Bhagat Health</title>
+  <link rel="icon" href="/assets/bhagat-health-logo.webp">
+  <link rel="stylesheet" href="/workspace.css">
+  <script type="module" src="/workspace.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to workspace</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="identity" href="#staff">
+        <img src="/assets/bhagat-health-logo.webp" alt="" width="45" height="45">
+        <span>Bhagat Health<small>Clinic administration</small></span>
+      </a>
+      <nav id="navigation" aria-label="Workspace"></nav>
+      <form id="logout-form"><button class="quiet signout" type="submit"><span aria-hidden="true">↪</span> Sign out</button></form>
+    </aside>
+    <div class="stage">
+      <header class="topbar"><span id="breadcrumb">Clinic workspace</span><span class="account"><span class="account-initials">BH</span> Administrator</span></header>
+      <main id="content" tabindex="-1" aria-busy="true"><p>Loading workspace…</p></main>
+      <p class="toast" id="toast" role="status"></p>
+    </div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+</body>
+</html>

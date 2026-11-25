@@ -37,18 +37,29 @@ document.querySelector("#forgot-password").addEventListener("click", () => {
   passwordHelp.showModal();
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  if (rememberEmail.checked) {
-    try {
-      localStorage.setItem(storageKey, email.value);
-    } catch {
-      // Remembering the email is optional.
+  const submit = form.querySelector("[type=submit]");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  status.textContent = "";
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.value, password: password.value }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    if (rememberEmail.checked) {
+      try { localStorage.setItem(storageKey, email.value); } catch { /* Optional preference. */ }
     }
+    location.assign("/workspace");
+  } catch (error) {
+    status.textContent = error instanceof SyntaxError ? "Sign-in is temporarily unavailable." : error.message;
+    submit.disabled = false;
   }
-
-  status.textContent = "Account sign-in is unavailable in this preview.";
 });
 
 form.querySelector("[type=submit]").disabled = false;
