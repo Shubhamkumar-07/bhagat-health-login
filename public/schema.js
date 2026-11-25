@@ -2,6 +2,8 @@ export const groups = [
   ["Directory", [["staff", "Staff", "people"], ["appointments", "Services", "calendar"]]],
   ["Preferences", [["clinic", "Clinic", "clinic"], ["billing", "Billing", "bill"], ["pharmacy", "Pharmacy", "pharmacy"],
     ["lab", "Lab", "lab"], ["departments", "Departments", "grid"], ["payers", "Payers", "payer"]]],
+  ["Other", [["form-templates", "Form Templates", "bill"], ["eye-library", "Ophthalmic Library", "eye"],
+    ["compare-branches", "Compare Branches", "chart"], ["merge-patients", "Merge Patients", "merge"]]],
 ];
 
 export const directories = {

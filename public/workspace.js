@@ -1,12 +1,16 @@
 import { groups, directories, staffTabs, serviceTabs, defaults, settings, editorFields } from "./schema.js";
 import { escapeHtml as e, renderField, fieldValues, bindFields, previewPanel } from "./forms.js";
 
+import { otherRoutes } from "./other.js";
+import { attachLauncher } from "./launcher.js";
+
 const main = document.querySelector("#content");
 const nav = document.querySelector("#navigation");
 const toast = document.querySelector("#toast");
 const modal = document.querySelector("#editor");
 let generation = 0;
 let noticeTimeout;
+let jumpToSection;
 
 const icons = {
   people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4m-4-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8"/>',
@@ -22,6 +26,9 @@ const icons = {
   edit: '<path d="m13 6 5 5M4 20l1-5L16 4a2 2 0 1 1 4 4L9 19l-5 1Z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13m-8 4v5m4-5v5"/>',
   left: '<path d="m15 5-7 7 7 7"/>',
+  eye: '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+  chart: '<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/>',
+  merge: '<path d="M5 5v3a4 4 0 0 0 4 4h10M5 19v-3a4 4 0 0 1 4-4m7-4 4 4-4 4"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
 };
 
@@ -153,9 +160,10 @@ function editDialog(fields, row, label, onSave) {
     <div class="form-actions"><span class="save-message" role="status"></span><button type="button" class="secondary cancel">Cancel</button><button class="primary" type="submit">${row ? "Save changes" : "Add " + label}</button></div>
   </form>`;
   modal.querySelectorAll(".cancel, .dialog-close").forEach((control) => control.onclick = () => modal.close());
-  bindEditor(modal.querySelector("form"), fields, values, async (value) => {
+  const form = modal.querySelector("form");
+  bindEditor(form, fields, values, async (value) => {
     await onSave(value);
-    modal.close();
+    if (modal.contains(form)) modal.close();
   });
   modal.showModal();
 }
@@ -311,8 +319,10 @@ async function render() {
     if (!main.hasAttribute("aria-busy")) return;
   }
   const key = Object.hasOwn(directories, requested) || Object.hasOwn(preferenceSections, requested)
-    || requested === "departments" || requested === "payers" ? requested : "staff";
+    || Object.hasOwn(otherRoutes, requested) || requested === "departments" || requested === "payers" ? requested : "staff";
   const current = ++generation;
+  const section = jumpToSection?.route === key ? jumpToSection.section : undefined;
+  jumpToSection = undefined;
   if (modal.open) modal.close();
   nav.innerHTML = groups.map(([label, links]) => `<div class="nav-group"><p>${label}</p>${links.map(([id, name, symbol]) =>
     `<a href="#${id}" ${id === navKey(key) ? 'aria-current="page"' : ""}>${icon(symbol)}${name}</a>`).join("")}</div>`).join("");
@@ -324,13 +334,16 @@ async function render() {
 
   try {
     const preferences = preferenceSections[key];
-    if (preferences) {
+    if (Object.hasOwn(otherRoutes, key)) {
+      await otherRoutes[key](featureContext, () => current === generation);
+    } else if (preferences) {
       const ids = preferences[1];
       const [staffModel, clinic, ...models] = await Promise.all([
         get("staff", defaults.staff), get("clinic", settingDefaults("clinic")), ...ids.map((id) => get(id, settingDefaults(id))),
       ]);
       if (current !== generation) return;
       renderPreferences(key, ids, models, staffModel.value.filter((person) => person.role === "Doctor"), clinic.value);
+      if (section) document.getElementById("section-" + section)?.scrollIntoView({ block: "start" });
     } else {
       const [model, staffModel] = await Promise.all([get(key, defaults[key]),
         serviceTabs.includes(key) || key === "departments" ? get("staff", defaults.staff) : Promise.resolve({ value: [] })]);
@@ -345,6 +358,20 @@ async function render() {
     if (current === generation) main.removeAttribute("aria-busy");
   }
 }
+
+const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog };
+attachLauncher(featureContext, (route, section) => {
+  if (location.hash === "#" + route && section && document.getElementById("section-" + section)) {
+    document.getElementById("section-" + section).scrollIntoView({ block: "start" });
+    return;
+  }
+  jumpToSection = section ? { route, section } : undefined;
+  if (location.hash === "#" + route) {
+    main.focus({ preventScroll: true });
+  } else {
+    location.hash = route;
+  }
+});
 
 document.querySelector("#logout-form").onsubmit = async (event) => {
   event.preventDefault();

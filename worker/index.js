@@ -1,7 +1,8 @@
 const account = "admin@bhagathealth.example";
 const sections = new Set(["staff", "referrals", "vendors", "appointments", "other-services",
   "clinic", "registration", "discharge-print", "lab-print", "billing", "bill-print",
-  "pharmacy", "pharmacy-print", "lab", "departments", "payers"]);
+  "pharmacy", "pharmacy-print", "lab", "departments", "payers",
+  "form-templates", "eye-library", "branch-totals", "update-preferences"]);
 const encoder = new TextEncoder();
 const lifetime = 8 * 60 * 60;
 const sessionCookie = "__Host-bhagat_session";
@@ -89,14 +90,81 @@ async function writeSection(request, db, section) {
     return json({ error: "Invalid settings." }, 400);
   }
 
+  if (!validAdditionalSection(section, value)) return json({ error: "The section contains invalid records." }, 400);
+  if (!await persistSection(db, section, value, revision)) {
+    return json({ error: "Someone saved this section first. Reload to get the latest version." }, 409);
+  }
+  return json({ revision: revision + 1 });
+}
+
+async function persistSection(db, section, value, revision) {
   const content = JSON.stringify(value);
   const result = revision === 0
     ? await db.prepare("INSERT INTO workspace_sections(section, content, revision) VALUES (?, ?, 1) ON CONFLICT DO NOTHING")
       .bind(section, content).run()
     : await db.prepare("UPDATE workspace_sections SET content=?, revision=revision+1 WHERE section=? AND revision=?")
       .bind(content, section, revision).run();
-  if (!result.meta.changes) return json({ error: "Someone saved this section first. Reload to get the latest version." }, 409);
-  return json({ revision: revision + 1 });
+  return Boolean(result.meta.changes);
+}
+
+function validAdditionalSection(section, value) {
+  const str = (text, max) => typeof text === "string" && text.trim().length > 0 && text.length <= max;
+  const validRows = (limit, validate) => Array.isArray(value) && value.length <= limit &&
+    value.every((row) => row && str(row.id, 64) && validate(row)) &&
+    new Set(value.map((row) => row.id)).size === value.length;
+  if (section === "form-templates") return validRows(200, (row) => str(row.name, 120) &&
+    ["Doctor", "IPD", "Both"].includes(row.access) && str(row.html, 48_000));
+  if (section === "eye-library") return validRows(500, (row) => str(row.label, 140) && str(row.category, 40));
+  if (section === "branch-totals") return validRows(2500, (row) => str(row.branch, 120) &&
+    typeof row.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.date) &&
+    Number.isFinite(Date.parse(row.date)) && new Date(row.date).toISOString().slice(0, 10) === row.date &&
+    [row.registrations, row.billedPatients, row.billed, row.collected]
+      .every((number) => Number.isSafeInteger(number) && number >= 0 && number <= 1_000_000_000_000)) &&
+    new Set(value.map((row) => JSON.stringify([row.branch.toLowerCase().trim(), row.date]))).size === value.length;
+  if (section === "update-preferences") return !Array.isArray(value) && Object.keys(value).length <= 20 &&
+    Object.values(value).every((item) => item && typeof item.saved === "boolean" &&
+      ["helpful", "unhelpful", ""].includes(item.feedback));
+  return true;
+}
+
+const mockPatients = [
+  { id: "DEMO-1001", name: "Sample patient A", identity: 1 },
+  { id: "DEMO-1002", name: "Sample patient A (duplicate)", identity: 1 },
+  { id: "DEMO-1003", name: "Sample patient B", identity: 2 },
+  { id: "DEMO-1004", name: "Sample patient B (duplicate)", identity: 2 },
+];
+
+async function patientMerges(request, db, now) {
+  const section = "demo-patient-merge-history";
+  const { value, revision } = await readSection(db, section);
+  const history = value ?? [];
+  if (request.method === "GET") {
+    return json({
+      patients: mockPatients.map(({ id, name }) => ({ id, name, mergedInto: history.find((row) => row.fromId === id)?.toId ?? "" })),
+      history,
+    });
+  }
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  const body = await request.json();
+  const find = (input) => typeof input === "string" && mockPatients.find(({ id }) => id === input.trim().toUpperCase());
+  const from = find(body?.from);
+  const to = find(body?.to);
+  if (!from || !to) return json({ error: "Choose two patient IDs from the sample directory." }, 400);
+  if (from.id === to.id) return json({ error: "Choose a different ID for the record to keep." }, 400);
+  if (from.identity !== to.identity) return json({ error: "These records belong to different sample patients." }, 409);
+  const existing = history.find((row) => row.fromId === from.id);
+  if (existing?.toId === to.id) return json({ merged: existing });
+  if (existing || history.some((row) => row.fromId === to.id)) {
+    return json({ error: "One of the records has already been merged. Choose two active records." }, 409);
+  }
+
+  const merged = { fromId: from.id, fromName: from.name, toId: to.id, toName: to.name,
+    staff: "Administrator", time: new Date(now * 1000).toISOString() };
+  if (!await persistSection(db, section, [merged, ...history], revision)) {
+    return json({ error: "Merge history changed. Review the records and try again." }, 409);
+  }
+  return json({ merged });
 }
 
 function asset(path, method) {
@@ -134,6 +202,8 @@ export default {
         await env.DB.prepare("DELETE FROM workspace_sessions WHERE token_hash=?").bind(token).run();
         return json({}, 200, { "Set-Cookie": cookie("", 0) });
       }
+
+      if (path === "/api/patient-merges") return await patientMerges(request, env.DB, now);
 
       if (path.startsWith("/api/sections/")) {
         const section = path.slice("/api/sections/".length);
