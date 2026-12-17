@@ -408,3 +408,5 @@ dialog p {
     gap: 20px;
   }
 }
+
+.demo-link { color: #215b40; font-weight: 700; text-underline-offset: 3px; }

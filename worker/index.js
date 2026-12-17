@@ -12,10 +12,16 @@ const sections = new Set(["staff", "referrals", "vendors", "appointments", "othe
 const encoder = new TextEncoder();
 const lifetime = 8 * 60 * 60;
 const sessionCookie = "__Host-bhagat_session";
+const demoAssets = new Set([
+  "/workspace.css", "/other.css", "/modules.css", "/workspace.js", "/schema.js", "/forms.js",
+  "/other.js", "/templates.js", "/launcher.js", "/account.js", "/modules.js", "/robin.js",
+  "/robin-data.js", "/demo.js",
+]);
 const headers = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
+  "X-Robots-Tag": "noindex, nofollow",
   "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; form-action 'self'; base-uri 'none'",
 };
 
@@ -290,6 +296,11 @@ export default {
       if (path === "/api/login" && method === "POST") return await login(request, env, now);
       if (path === "/" || path === "/index.html" || path === "/login.js" || path === "/styles.css" || path.startsWith("/assets/")) {
         return ["GET", "HEAD"].includes(method) ? asset(path === "/" ? "/index.html" : path, method) : json({ error: "Method not allowed." }, 405);
+      }
+
+      if (path === "/demo" || demoAssets.has(path)) {
+        return ["GET", "HEAD"].includes(method) ? asset(path === "/demo" ? "/workspace.html" : path, method)
+          : json({ error: "Method not allowed." }, 405);
       }
 
       const credential = await getCredential(env);

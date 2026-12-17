@@ -6,6 +6,8 @@ import { attachLauncher } from "./launcher.js";
 import { configureAccount } from "./account.js";
 import { moduleLinks, moduleRoutes } from "./modules.js";
 import { loadRobin } from "./robin.js";
+import { createDemoRequest } from "./demo.js";
+const demoRequest = location.pathname === "/demo" ? createDemoRequest() : null;
 const workspaceRoutes = { ...moduleRoutes, robin: loadRobin,
   "robin-prescriptions": (ctx, isCurrent) => loadRobin(ctx, isCurrent, "prescriptions"),
 };
@@ -45,6 +47,7 @@ function icon(name) {
 const readable = (value) => value === undefined || value === null || value === "" ? "—" : e(value);
 
 async function api(path, method = "GET", data) {
+  if (demoRequest) return demoRequest(path, method, data);
   const response = await fetch(path, {
     method,
     ...(data === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
@@ -401,12 +404,20 @@ async function signOut(event) {
   try { await api("/api/logout", "POST"); location.replace("/"); } catch (error) { notify(error.message, true); }
 }
 
-document.querySelector("#logout-form").onsubmit = signOut;
-const updateAccount = configureAccount({ main, api, signOut });
+const logoutForm = document.querySelector("#logout-form");
+const updateAccount = demoRequest ? null : configureAccount({ main, api, signOut });
+logoutForm.onsubmit = demoRequest ? (event) => { event.preventDefault(); location.assign("/"); } : signOut;
 async function start() {
   try {
-    const status = await api("/api/session");
-    if (!updateAccount(status)) return;
+    if (demoRequest) {
+      document.title = "Demo workspace · Bhagat Health";
+      document.querySelector("#demo-note").hidden = false;
+      document.querySelector("#open-account").hidden = true;
+      logoutForm.querySelector("button").textContent = "Exit demo";
+    } else {
+      const status = await api("/api/session");
+      if (!updateAccount(status)) return;
+    }
     window.addEventListener("hashchange", render);
     render();
   } catch (error) {

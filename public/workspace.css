@@ -242,3 +242,9 @@ dialog::backdrop { background: #17392c88; }
   #open-account .account-initials { font-size: .72rem; }
   #account-dialog.account-menu { top: 52px; }
 }
+
+.demo-note {
+  margin: 0; padding: 9px clamp(16px, 3.3vw, 52px); background: #e3efdd;
+  border-bottom: 1px solid #d4e5ce; color: #294e38; font-size: .84rem;
+}
+.demo-note strong { margin-right: .24em; }
