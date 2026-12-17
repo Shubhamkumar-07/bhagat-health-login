@@ -1,5 +1,5 @@
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { appointmentServices, formerAppointmentServices } from "../public/schema.js";
+import { appointmentServices, formerAppointmentServices, importedServiceOwners, staff } from "../public/schema.js";
 
 const types = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8",
   js: "text/javascript; charset=utf-8", webp: "image/webp" };
@@ -15,5 +15,10 @@ for (const entry of await readdir("public", { recursive: true, withFileTypes: tr
 await mkdir("dist/server", { recursive: true });
 await mkdir("dist/.openai", { recursive: true });
 await copyFile(".openai/hosting.json", "dist/.openai/hosting.json");
+await Promise.all([
+  copyFile("public/access.js", "dist/server/access.js"),
+  copyFile("public/visits.js", "dist/server/visits.js"),
+  copyFile("worker/frontdesk.js", "dist/server/frontdesk.js"),
+]);
 const worker = await readFile("worker/index.js", "utf8");
-await writeFile("dist/server/index.js", `const assets = ${JSON.stringify(assets)};\nconst appointmentCatalog = ${JSON.stringify(appointmentServices)};\nconst formerAppointmentCatalog = ${JSON.stringify(formerAppointmentServices)};\n${worker}`);
+await writeFile("dist/server/index.js", `const assets = ${JSON.stringify(assets)};\nconst appointmentCatalog = ${JSON.stringify(appointmentServices)};\nconst formerAppointmentCatalog = ${JSON.stringify(formerAppointmentServices)};\nconst defaultDoctors = ${JSON.stringify({ imported: importedServiceOwners, staff })};\n${worker}`);

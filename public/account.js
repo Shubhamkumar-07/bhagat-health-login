@@ -1,4 +1,5 @@
 import { escapeHtml as e } from "./forms.js";
+import { roleLabels } from "./access.js";
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "UTC", day: "numeric", month: "long", year: "numeric",
@@ -20,12 +21,12 @@ export function configureAccount({ main, api, signOut }) {
   const sidebarNavigation = document.querySelector("#navigation");
   const dialog = document.querySelector("#account-dialog");
 
-  function openChangeForm(required = false) {
+  function openChangeForm(required = false, firstSignIn = false) {
     dialog.classList.remove("account-menu");
     dialog.innerHTML = `<form id="change-password" method="post">
       <div class="dialog-heading"><h2 id="account-title">Change password</h2>
         ${required ? "" : '<button type="button" class="icon-button dialog-close" aria-label="Close password form">×</button>'}</div>
-      <p class="field-hint">${required ? "Your password has reached its six-month expiry. Choose a new password to continue." : "Your next expiry date will be six months after the change."}</p>
+      <p class="field-hint">${firstSignIn ? "Replace your temporary password to continue." : required ? "Your password has reached its six-month expiry. Choose a new password to continue." : "Your next expiry date will be six months after the change."}</p>
       <div class="password-fields">
         <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" autocomplete="current-password" maxlength="256" required autofocus></div>
         <div class="field"><label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" minlength="15" maxlength="256" required><span class="field-hint">Use at least 15 characters.</span></div>
@@ -79,9 +80,9 @@ export function configureAccount({ main, api, signOut }) {
     launcher.hidden = true;
     sidebarNavigation.hidden = true;
     header.hidden = true;
-    main.innerHTML = '<div class="page-title"><h1>Change your password</h1></div><p>Your password expires every six months.</p>';
+    main.innerHTML = '<div class="page-title"><h1>Change your password</h1></div>';
     main.removeAttribute("aria-busy");
-    openChangeForm(true);
+    openChangeForm(true, status.firstSignIn);
     return false;
   }
 
@@ -94,7 +95,7 @@ export function configureAccount({ main, api, signOut }) {
       dialog.oncancel = null;
       dialog.classList.add("account-menu");
       dialog.innerHTML = `<div class="account-menu-heading">
-        <span class="account-initials" aria-hidden="true">BH</span><div><h2 id="account-title">Account settings</h2><strong>Bhagat Health</strong><p>Administrator · ${e(status.email)}</p></div>
+        <span class="account-initials" aria-hidden="true">BH</span><div><h2 id="account-title">Account settings</h2><strong>${e(status.name)}</strong><p>${e(roleLabels[status.role])} · ${e(status.email)}</p></div>
         <button type="button" class="icon-button dialog-close" aria-label="Close account settings" autofocus>×</button></div>
         <div class="account-menu-body">
           <p class="password-expiry ${status.daysRemaining <= 45 ? "expiry-warning" : ""}">${e(expiryText(status))}</p>

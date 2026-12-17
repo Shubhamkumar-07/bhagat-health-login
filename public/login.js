@@ -60,7 +60,7 @@ form.addEventListener("submit", async (event) => {
     if (rememberEmail.checked) {
       try { localStorage.setItem(storageKey, email.value); } catch { /* Optional preference. */ }
     }
-    location.assign("/workspace");
+    location.assign(result.role === "frontdesk" ? "/workspace#frontdesk" : "/workspace");
   } catch (error) {
     status.textContent = error instanceof SyntaxError ? "Sign-in is temporarily unavailable." : error.message;
     submit.disabled = false;

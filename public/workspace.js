@@ -7,8 +7,10 @@ import { configureAccount } from "./account.js";
 import { moduleLinks, moduleRoutes } from "./modules.js";
 import { loadRobin } from "./robin.js";
 import { createDemoRequest } from "./demo.js";
+import { canOpen, roleLabels, roleWorkspaces } from "./access.js";
+import { loadAccounts } from "./accounts.js";
 const demoRequest = location.pathname === "/demo" ? createDemoRequest() : null;
-const workspaceRoutes = { ...moduleRoutes, robin: loadRobin,
+const workspaceRoutes = { ...moduleRoutes, accounts: loadAccounts, robin: loadRobin,
   "robin-prescriptions": (ctx, isCurrent) => loadRobin(ctx, isCurrent, "prescriptions"),
 };
 
@@ -19,6 +21,9 @@ const modal = document.querySelector("#editor");
 let generation = 0;
 let noticeTimeout;
 let jumpToSection;
+let role = "admin";
+let routeLifetime;
+const allowedRoute = (route) => (route !== "accounts" || !demoRequest) && canOpen(role, route);
 
 const icons = {
   people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4m-4-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8"/>',
@@ -333,20 +338,27 @@ async function render() {
   if (requested === "content") {
     if (!main.hasAttribute("aria-busy")) return;
   }
-  const key = Object.hasOwn(directories, requested) || Object.hasOwn(preferenceSections, requested)
-    || Object.hasOwn(otherRoutes, requested) || Object.hasOwn(workspaceRoutes, requested) || requested === "departments" || requested === "payers" ? requested : "staff";
+  const known = Object.hasOwn(directories, requested) || Object.hasOwn(preferenceSections, requested)
+    || Object.hasOwn(otherRoutes, requested) || Object.hasOwn(workspaceRoutes, requested) || requested === "departments" || requested === "payers";
+  const key = known && allowedRoute(requested) ? requested : roleWorkspaces[role]?.[0] ?? "staff";
+  if (requested && requested !== key && requested !== "content") history.replaceState(null, "", "#" + key);
+  routeLifetime?.abort();
+  routeLifetime = new AbortController();
   const current = ++generation;
   const section = jumpToSection?.route === key ? jumpToSection.section : undefined;
   jumpToSection = undefined;
   if (modal.open) modal.close();
-  const linksFor = (links) => links.map(([id, name, symbol]) =>
+  const linksFor = (links) => links.filter(([id]) => allowedRoute(id)).map(([id, name, symbol]) =>
     `<a href="#${id}" ${id === navKey(key) ? 'aria-current="page"' : ""}>${icon(symbol)}${name}</a>`).join("");
   const isWorkspace = Object.hasOwn(workspaceRoutes, key);
   const workspacesOpen = isWorkspace || nav.querySelector(".workspace-links")?.open;
+  const workspaceNav = key === "accounts" || (role === "admin" && !demoRequest)
+    ? [...moduleLinks, ["accounts", "Staff accounts", "people"]] : moduleLinks;
   nav.innerHTML = `<details class="workspace-links" ${workspacesOpen ? "open" : ""}><summary>Workspaces</summary>
-    <div class="nav-group">${linksFor(moduleLinks)}</div></details>` +
-    groups.map(([label, links]) => `<div class="nav-group"><p>${label}</p>${linksFor(links)}</div>`).join("");
-  const group = (isWorkspace ? ["Workspaces", moduleLinks] : groups.find(([, links]) => links.some(([id]) => id === navKey(key))));
+    <div class="nav-group">${linksFor(workspaceNav)}</div></details>` +
+    groups.filter(([, links]) => links.some(([route]) => allowedRoute(route)))
+      .map(([label, links]) => `<div class="nav-group"><p>${label}</p>${linksFor(links)}</div>`).join("");
+  const group = isWorkspace ? ["Workspaces", workspaceNav] : groups.find(([, links]) => links.some(([id]) => id === navKey(key)));
   document.querySelector("#breadcrumb").textContent = group[0] + " / " + group[1].find(([id]) => id === navKey(key))[1];
   main.classList.toggle("workspace-wide", navKey(key) === "robin");
   main.setAttribute("aria-busy", "true");
@@ -356,7 +368,7 @@ async function render() {
   try {
     const preferences = preferenceSections[key];
     if (isWorkspace) {
-      await workspaceRoutes[key](featureContext, () => current === generation);
+      await workspaceRoutes[key]({ ...featureContext, signal: routeLifetime.signal }, () => current === generation);
     } else if (Object.hasOwn(otherRoutes, key)) {
       await otherRoutes[key](featureContext, () => current === generation);
     } else if (preferences) {
@@ -396,8 +408,8 @@ function navigate(route, section) {
   }
 }
 
-const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog, navigate };
-attachLauncher(featureContext, navigate);
+const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog, navigate,
+  canOpen: allowedRoute, demo: Boolean(demoRequest) };
 
 async function signOut(event) {
   event?.preventDefault();
@@ -416,8 +428,14 @@ async function start() {
       logoutForm.querySelector("button").textContent = "Exit demo";
     } else {
       const status = await api("/api/session");
+      role = status.role;
+      document.querySelector(".identity").hash = roleWorkspaces[role]?.[0] ?? "staff";
+      const accountButton = document.querySelector("#open-account");
+      accountButton.lastChild.textContent = " " + roleLabels[role];
+      document.querySelector("#open-launcher").hidden = role !== "admin";
       if (!updateAccount(status)) return;
     }
+    if (role === "admin") attachLauncher(featureContext, navigate);
     window.addEventListener("hashchange", render);
     render();
   } catch (error) {

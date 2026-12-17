@@ -35,6 +35,22 @@
 .module-metric > strong { display: block; color: var(--forest); font-size: 1.52rem; font-weight: 730; line-height: 1.18; margin-top: 4px; overflow-wrap: anywhere; }
 .module-id { display: block; color: var(--muted); margin-top: 3px; font-weight: 500; }
 .module-dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 7px; }
+.queue-actions, .queue-controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.queue-controls { margin-bottom: 1rem; color: var(--forest); font-size: .9rem; }
+.queue-controls label { font-weight: 680; }
+.queue-sync { margin: 0 0 0 auto; color: var(--muted); }
+.queue-controls + #module-metrics .module-metric:first-child { background: #e5f1e2; border-color: #b7d0b7; }
+.queue-pending { background: #fbedd1; color: #6e4307; }
+.queue-arrived { background: #dcefe1; color: #215b36; }
+#worklist-rows .module-id { overflow-wrap: anywhere; }
+#worklist-rows .tag, #worklist-filter { font-size: .875rem; }
+#worklist-rows .tag { white-space: nowrap; }
+#worklist-rows .module-id { max-width: 15rem; }
+.panel:has(#worklist-rows) + .module-links { margin-top: 1rem; }
+
+@media (max-width: 580px) {
+  .queue-sync { margin-left: 0; flex-basis: 100%; }
+}
 
 main.workspace-wide { width: 100%; max-width: 1760px; padding: 28px clamp(14px, 2.3vw, 35px) 44px; }
 .robin .page-title { margin-bottom: 17px; align-items: center; }
