@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Referrer-Policy", "value": "same-origin" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; form-action 'self'; base-uri 'none'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src 'self' https://apis.google.com" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://bhagat-health-login.bentgrackle16.chatgpt.site/api/:path*" },
+    { "source": "/workspace", "destination": "https://bhagat-health-login.bentgrackle16.chatgpt.site/workspace" },
+    { "source": "/__/auth/:path*", "destination": "https://bhagat-health-login.bentgrackle16.chatgpt.site/__/auth/:path*" },
+    { "source": "/__/firebase/init.json", "destination": "https://bhagat-health-login.bentgrackle16.chatgpt.site/__/firebase/init.json" },
+    { "source": "/demo", "destination": "/workspace.html" }
+  ]
+}

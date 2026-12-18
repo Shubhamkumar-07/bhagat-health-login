@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="Sign in to the Bhagat Health clinic workspace.">
     <meta name="theme-color" content="#edf4e9">
     <title>Sign in · Bhagat Health</title>
@@ -25,6 +25,8 @@
               <p>Sign in to your clinic workspace.</p>
             </div>
 
+            <button class="google-button" id="google-sign-in" type="button" disabled>Continue with Google</button>
+            <p class="login-divider">or sign in with email</p>
             <form id="login-form" method="post">
               <div class="field">
                 <label for="email">Email address</label>
@@ -59,8 +61,8 @@
                   <path d="M4 12h15m-6-6 6 6-6 6"/>
                 </svg>
               </button>
-              <p class="form-status" id="login-status" role="status"></p>
             </form>
+            <p class="form-status" id="login-status" role="status"></p>
 
             <p class="account-help"><a class="demo-link" href="/demo">Explore the demo</a> · Sample workspace<br>Need account access? Contact your clinic administrator.</p>
           </div>
@@ -71,7 +73,10 @@
             <h2 id="intro-title">More time for<br><em>patient care.</em></h2>
             <p>One workspace for your clinic’s daily work, from patient records to follow-up visits.</p>
           </div>
-          <img class="clinic-photo" src="assets/clinic-workspace.webp" alt="" width="1200" height="707" fetchpriority="high">
+          <picture>
+            <source media="(min-width: 681px)" srcset="assets/clinic-workspace.webp">
+            <img class="clinic-photo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="1200" height="707">
+          </picture>
         </aside>
       </div>
 

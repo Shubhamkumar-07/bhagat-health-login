@@ -25,6 +25,7 @@ a { color: inherit; }
   position: sticky; top: 0; height: 100dvh; align-self: start; display: flex; flex-direction: column;
   padding: 25px 17px 16px; overflow: auto; background: #f7faf3; border-right: 1px solid #dbe7d9;
 }
+#workspace-menu { display: none; }
 .identity { display: flex; align-items: center; padding: 0 2px; gap: 7px; text-decoration: none; margin-bottom: 34px; }
 .identity > span { font-weight: 750; font-size: 1.13rem; letter-spacing: -.035em; white-space: nowrap; }
 .identity small { display: block; color: var(--muted); font-size: .71rem; font-weight: 500; letter-spacing: 0; }
@@ -178,18 +179,27 @@ dialog::backdrop { background: #17392c88; }
 }
 @media (max-width: 680px) {
   .shell { display: block; }
-  .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; padding: 6px 12px 8px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .identity { margin: 0; }
-  #logout-form { grid-column: 2; grid-row: 1; margin: 0; padding: 0; }
-  #navigation { grid-column: 1 / -1; display: flex; overflow-x: auto; gap: 10px; }
-  .nav-group { display: flex; gap: 3px; }
-  .nav-group + .nav-group { margin: 0; }
-  .nav-group p { display: none; }
-  .nav-group a { width: auto; padding-inline: 8px; white-space: nowrap; }
-  .nav-group a svg { display: none; }
-  .topbar { min-height: 48px; font-size: .76rem; }
+  #workspace-menu { display: inline-flex; min-height: 44px; }
+  #navigation, #logout-form { grid-column: 1 / -1; }
+  #navigation { padding-top: 12px; }
+  #logout-form { margin: 0; padding-top: 8px; }
+  #workspace-menu[aria-expanded="false"] ~ #navigation,
+  #workspace-menu[aria-expanded="false"] ~ #logout-form { display: none; }
+  #workspace-menu[hidden] ~ #logout-form { display: block; grid-column: 2; grid-row: 1; padding: 0; }
+  .nav-group + .nav-group { margin-top: 12px; }
+  .nav-group a, .signout { min-height: 44px; }
+  .topbar { min-height: 48px; font-size: .76rem; flex-wrap: wrap; padding-block: 4px; }
+  .topbar-actions { flex-wrap: wrap; }
+  .topbar-actions button { min-height: 44px; }
   .account-initials { width: 26px; height: 26px; }
-  main { padding-top: 22px; }
+  main { padding-top: 22px; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select { font-size: 16px; }
+  dialog { max-height: calc(100dvh - 28px); }
+  .icon-button { width: 42px; height: 44px; }
   .field-grid { grid-template-columns: minmax(0, 1fr); }
   .page-title { align-items: start; flex-wrap: wrap; }
   .list-toolbar { padding: 13px; flex-wrap: wrap; }

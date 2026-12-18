@@ -74,7 +74,7 @@ export function configureAccount({ main, api, signOut }) {
   }
 
   function update(status) {
-    header.classList.toggle("expiry-soon", status.daysRemaining <= 45);
+    header.classList.toggle("expiry-soon", status.authMethod !== "google" && status.daysRemaining <= 45);
     if (!status.mustChangePassword) return true;
 
     launcher.hidden = true;
@@ -98,13 +98,14 @@ export function configureAccount({ main, api, signOut }) {
         <span class="account-initials" aria-hidden="true">BH</span><div><h2 id="account-title">Account settings</h2><strong>${e(status.name)}</strong><p>${e(roleLabels[status.role])} · ${e(status.email)}</p></div>
         <button type="button" class="icon-button dialog-close" aria-label="Close account settings" autofocus>×</button></div>
         <div class="account-menu-body">
-          <p class="password-expiry ${status.daysRemaining <= 45 ? "expiry-warning" : ""}">${e(expiryText(status))}</p>
-          <p class="field-hint">Last changed ${e(displayDate(status.changedOn))} · Six-month expiry</p>
-          <div class="account-menu-actions"><button class="primary account-change" type="button">Change password</button>
+          ${status.authMethod === "google" ? '<p class="password-expiry">Signed in with Google</p>' :
+            `<p class="password-expiry ${status.daysRemaining <= 45 ? "expiry-warning" : ""}">${e(expiryText(status))}</p>
+            <p class="field-hint">Last changed ${e(displayDate(status.changedOn))} · Six-month expiry</p>`}
+          <div class="account-menu-actions">${status.authMethod === "google" ? "" : '<button class="primary account-change" type="button">Change password</button>'}
             <button class="secondary account-signout" type="button">Sign out</button></div>
         </div>`;
       dialog.querySelector(".dialog-close").onclick = () => dialog.close();
-      dialog.querySelector(".account-change").onclick = () => openChangeForm();
+      dialog.querySelector(".account-change")?.addEventListener("click", () => openChangeForm());
       dialog.querySelector(".account-signout").onclick = signOut;
       dialog.showModal();
     } catch (error) {

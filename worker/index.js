@@ -1,6 +1,7 @@
 import { roleWorkspaces } from "./access.js";
 import { handleVisitRequest } from "./frontdesk.js";
 import { handleClinical } from "./clinical.js";
+import { firebaseProject, gmailAddress, googleAdminBinding, isAppOrigin, isGoogleAdmin, verifiedGoogleIdentity } from "./google-auth.js";
 
 const account = "admin@bhagathealth.example";
 const credentialSection = "admin-password";
@@ -29,6 +30,7 @@ const headers = {
   "X-Robots-Tag": "noindex, nofollow",
   "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; form-action 'self'; base-uri 'none'",
 };
+const loginCsp = headers["Content-Security-Policy"] + "; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src 'self' https://apis.google.com";
 
 function json(data, status = 200, extra = {}) {
   return Response.json(data, { status, headers: { ...headers, ...extra } });
@@ -68,6 +70,9 @@ function dayInClinic(now) {
 }
 
 function accountStatus(credential, now) {
+  if (credential.authMethod === "google") {
+    return { email: credential.email, name: credential.name, role: credential.role, authMethod: "google", mustChangePassword: false };
+  }
   const [year, month, day] = credential.changedOn.split("-").map(Number);
   const lastDay = new Date(Date.UTC(year, month + 6, 0)).getUTCDate();
   const expires = new Date(Date.UTC(year, month + 5, Math.min(day, lastDay)));
@@ -92,15 +97,19 @@ async function getSession(request, env, now) {
   const db = env.DB;
   const token = await digest(found[1]);
   const staff = await db.prepare(`SELECT a.email, a.name, a.role, a.hash, a.salt, a.changed_on AS changedOn,
-      a.must_change AS mustChange FROM workspace_sessions s JOIN workspace_accounts a ON a.email=s.user_email
+      a.must_change AS mustChange, s.auth_method AS authMethod
+      FROM workspace_sessions s JOIN workspace_accounts a ON a.email=s.user_email
       WHERE s.token_hash=? AND s.expires>? AND a.active=1 AND s.credential_salt=a.salt`).bind(token, now).first();
-  if (staff) return { token, credential: staff };
+  if (staff && (staff.authMethod !== "google" || firebaseProject(env))) return { token, credential: staff };
 
   const credential = await getCredential(env);
   const adminToken = await sessionHash(found[1], credential);
-  const admin = await db.prepare("SELECT token_hash FROM workspace_sessions WHERE token_hash=? AND expires>? AND user_email IS NULL")
+  const admin = await db.prepare(`SELECT auth_method AS authMethod, credential_salt AS binding
+    FROM workspace_sessions WHERE token_hash=? AND expires>? AND user_email IS NULL`)
     .bind(adminToken, now).first();
-  return admin ? { token: adminToken, credential } : null;
+  if (!admin) return null;
+  if (admin.authMethod === "google" && (!firebaseProject(env) || !admin.binding || admin.binding !== googleAdminBinding(env))) return null;
+  return { token: adminToken, credential: { ...credential, authMethod: admin.authMethod } };
 }
 
 function takePasswordAttempt(db, bucket) {
@@ -120,8 +129,7 @@ async function login(request, env, now) {
   }
   const address = email.trim().toLowerCase();
   const admin = await getCredential(env);
-  const staff = address === account ? null : await db.prepare(`SELECT email, name, role, hash, salt, changed_on AS changedOn,
-    must_change AS mustChange FROM workspace_accounts WHERE email=? AND active=1`).bind(address).first();
+  const staff = address === account ? null : await activeStaff(db, address);
   const credential = staff ?? admin;
   if (!/^[a-f0-9]{64}$/.test(credential.hash ?? "") || !credential.salt) {
     return json({ error: "Sign-in is temporarily unavailable." }, 503);
@@ -130,15 +138,57 @@ async function login(request, env, now) {
     return json({ error: "Email address or password is incorrect." }, 401);
   }
 
+  return createSession(request, env, now, credential, Boolean(staff), "password");
+}
+
+function activeStaff(db, email) {
+  return db.prepare(`SELECT email, name, role, hash, salt, changed_on AS changedOn,
+    must_change AS mustChange FROM workspace_accounts WHERE email=? AND active=1`).bind(email).first();
+}
+
+async function createSession(request, env, now, credential, staff, authMethod) {
+  const db = env.DB;
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const previous = await getSession(request, env, now);
+  const binding = staff ? credential.salt : authMethod === "google" ? googleAdminBinding(env) : null;
   await db.batch([
-    db.prepare("DELETE FROM login_limits WHERE bucket<=?").bind(bucket),
+    db.prepare("DELETE FROM login_limits WHERE bucket<=?").bind(Math.floor(now / 300) - (authMethod === "google" ? 1 : 0)),
     db.prepare("DELETE FROM workspace_sessions WHERE expires<=? OR token_hash=?").bind(now, previous?.token ?? ""),
-    db.prepare("INSERT INTO workspace_sessions(token_hash, expires, user_email, credential_salt) VALUES (?, ?, ?, ?)")
-      .bind(staff ? await digest(token) : await sessionHash(token, credential), now + lifetime, staff?.email ?? null, staff?.salt ?? null),
+    db.prepare("INSERT INTO workspace_sessions(token_hash, expires, user_email, credential_salt, auth_method) VALUES (?, ?, ?, ?, ?)")
+      .bind(staff ? await digest(token) : await sessionHash(token, credential), now + lifetime,
+        staff ? credential.email : null, binding, authMethod),
   ]);
-  return json(accountStatus(credential, now), 200, { "Set-Cookie": cookie(token, lifetime) });
+  return json(accountStatus({ ...credential, authMethod }, now), 200, { "Set-Cookie": cookie(token, lifetime) });
+}
+
+async function loginWithGoogle(request, env, now) {
+  const project = firebaseProject(env);
+  if (!project) return json({ error: "Google sign-in is awaiting Firebase setup." }, 503);
+  const { idToken } = await request.json() ?? {};
+  const identity = await verifiedGoogleIdentity(idToken, project, now);
+  if (!identity) return json({ error: "Your Google sign-in could not be verified. Try again." }, 401);
+  if (isGoogleAdmin(identity, env)) return createSession(request, env, now, await getCredential(env), false, "google");
+  const credential = gmailAddress(identity.email) ? await activeStaff(env.DB, identity.email) : null;
+  if (!credential) return json({ error: "This Google account has no clinic access. Contact your clinic administrator." }, 403);
+  return createSession(request, env, now, credential, true, "google");
+}
+
+async function firebaseHelper(request, url, env) {
+  const project = firebaseProject(env);
+  if (!project) return new Response("Google sign-in is awaiting Firebase setup.", { status: 503, headers });
+  const upstream = await fetch(`https://${project}.firebaseapp.com${url.pathname}${url.search}`, {
+    method: request.method,
+    ...(request.method === "POST" ? {
+      headers: { "Content-Type": request.headers.get("Content-Type") ?? "application/x-www-form-urlencoded" },
+      body: await request.text(),
+    } : {}),
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+  });
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("Set-Cookie");
+  responseHeaders.set("Cache-Control", "no-store");
+  return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
 }
 
 async function changePassword(request, db, credential, now) {
@@ -329,7 +379,8 @@ function asset(path, method) {
   const file = assets[path];
   if (!file) return new Response("Not found", { status: 404, headers });
   return new Response(method === "HEAD" ? null : Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0)), {
-    headers: { ...headers, "Content-Type": file.type },
+    headers: { ...headers, "Content-Type": file.type,
+      ...(path === "/index.html" ? { "Content-Security-Policy": loginCsp } : {}) },
   });
 }
 
@@ -341,12 +392,25 @@ export default {
     const now = Math.floor(Date.now() / 1000);
 
     try {
-      if (method !== "GET" && method !== "HEAD" && request.headers.get("Origin") !== url.origin) {
+      if (path.startsWith("/__/auth/") || path === "/__/firebase/init.json") {
+        const supported = method === "GET" || method === "HEAD" || (method === "POST" && path === "/__/auth/handler");
+        return supported ? await firebaseHelper(request, url, env) : json({ error: "Method not allowed." }, 405);
+      }
+      if (method !== "GET" && method !== "HEAD" && !isAppOrigin(request.headers.get("Origin"), url, env)) {
         return json({ error: "Request origin is invalid." }, 403);
       }
 
       if (path === "/api/login" && method === "POST") return await login(request, env, now);
-      if (path === "/" || path === "/index.html" || path === "/login.js" || path === "/styles.css" || path.startsWith("/assets/")) {
+      if (path === "/api/google/login" && method === "POST") return await loginWithGoogle(request, env, now);
+      if (path === "/api/google/config" && method === "GET") {
+        const origin = url.searchParams.get("origin") ?? url.origin;
+        if (!isAppOrigin(origin, url, env)) return json({ error: "Google sign-in is unavailable on this domain." }, 403);
+        const projectId = firebaseProject(env);
+        if (!projectId) return json({ error: "Google sign-in is awaiting Firebase setup." }, 503);
+        return json({ apiKey: env.FIREBASE_API_KEY, authDomain: new URL(origin).hostname, projectId });
+      }
+      if (path === "/" || path === "/index.html" || path === "/login.js" || path === "/google-login.js" ||
+        path === "/styles.css" || path.startsWith("/assets/")) {
         return ["GET", "HEAD"].includes(method) ? asset(path === "/" ? "/index.html" : path, method) : json({ error: "Method not allowed." }, 405);
       }
 
@@ -369,6 +433,7 @@ export default {
       }
 
       if (path === "/api/change-password" && method === "POST") {
+        if (credential.authMethod === "google") return json({ error: "Sign in with your clinic password to change it." }, 403);
         return await changePassword(request, env.DB, credential, now);
       }
       if (path.startsWith("/api/") && status.mustChangePassword) {

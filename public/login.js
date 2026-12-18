@@ -1,3 +1,5 @@
+import { bindGoogleSignIn } from "./google-login.js";
+
 const form = document.querySelector("#login-form");
 const email = document.querySelector("#email");
 const password = document.querySelector("#password");
@@ -5,7 +7,19 @@ const rememberEmail = document.querySelector("#remember-email");
 const toggle = document.querySelector(".password-toggle");
 const status = document.querySelector("#login-status");
 const passwordHelp = document.querySelector("#password-help");
+const submit = form.querySelector("[type=submit]");
+const google = document.querySelector("#google-sign-in");
 const storageKey = "bhagat-health:remembered-email";
+
+function setBusy(busy, message = "") {
+  submit.disabled = busy;
+  google.disabled = busy;
+  status.textContent = message;
+}
+
+function openWorkspace(result) {
+  location.replace(result.role === "frontdesk" ? "/workspace#frontdesk" : "/workspace");
+}
 
 if (new URLSearchParams(location.search).get("password") === "changed") {
   status.textContent = "Password changed. Sign in with your new password.";
@@ -35,6 +49,7 @@ rememberEmail.addEventListener("change", () => {
 toggle.addEventListener("click", () => {
   const showPassword = password.type === "password";
   password.type = showPassword ? "text" : "password";
+  toggle.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
   toggle.setAttribute("aria-pressed", String(showPassword));
 });
 
@@ -45,26 +60,26 @@ document.querySelector("#forgot-password").addEventListener("click", () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const submit = form.querySelector("[type=submit]");
   if (submit.disabled) return;
-  submit.disabled = true;
-  status.textContent = "";
+  setBusy(true, "Signing in…");
   try {
     const response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: email.value, password: password.value }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? "Sign-in is temporarily unavailable.");
+    if (!result.role) throw new Error("Sign-in is temporarily unavailable.");
     if (rememberEmail.checked) {
       try { localStorage.setItem(storageKey, email.value); } catch { /* Optional preference. */ }
     }
-    location.assign(result.role === "frontdesk" ? "/workspace#frontdesk" : "/workspace");
+    openWorkspace(result);
   } catch (error) {
-    status.textContent = error instanceof SyntaxError ? "Sign-in is temporarily unavailable." : error.message;
-    submit.disabled = false;
+    setBusy(false, error instanceof TypeError ? "Sign-in could not connect. Try again." : error.message);
   }
 });
 
-form.querySelector("[type=submit]").disabled = false;
+submit.disabled = false;
+google.disabled = false;
+bindGoogleSignIn(google, setBusy, openWorkspace);

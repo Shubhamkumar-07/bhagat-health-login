@@ -5,18 +5,27 @@ import { otherRoutes } from "./other.js";
 import { attachLauncher } from "./launcher.js";
 import { configureAccount } from "./account.js";
 import { moduleLinks, moduleRoutes } from "./modules.js";
-import { loadRobin } from "./robin.js";
-import { createDemoRequest } from "./demo.js";
 import { canOpen, roleLabels, roleWorkspaces } from "./access.js";
 import { loadAccounts } from "./accounts.js";
-import { loadClinical, loadClinicalSettings } from "./clinical.js";
-const demoRequest = location.pathname === "/demo" ? createDemoRequest() : null;
-const workspaceRoutes = { ...moduleRoutes, accounts: loadAccounts, clinical: loadClinical, "clinical-settings": loadClinicalSettings, robin: loadRobin,
-  "robin-prescriptions": (ctx, isCurrent) => loadRobin(ctx, isCurrent, "prescriptions"),
+const demoRequest = location.pathname === "/demo" ? (await import("./demo.js")).createDemoRequest() : null;
+
+function lazyRoute(load, name, ...args) {
+  return async (ctx, isCurrent) => {
+    const route = (await load())[name];
+    if (isCurrent()) await route(ctx, isCurrent, ...args);
+  };
+}
+
+const workspaceRoutes = { ...moduleRoutes, accounts: loadAccounts,
+  clinical: lazyRoute(() => import("./clinical.js"), "loadClinical"),
+  "clinical-settings": lazyRoute(() => import("./clinical.js"), "loadClinicalSettings"),
+  robin: lazyRoute(() => import("./robin.js"), "loadRobin"),
+  "robin-prescriptions": lazyRoute(() => import("./robin.js"), "loadRobin", "prescriptions"),
 };
 
 const main = document.querySelector("#content");
 const nav = document.querySelector("#navigation");
+const workspaceMenu = document.querySelector("#workspace-menu");
 const toast = document.querySelector("#toast");
 const modal = document.querySelector("#editor");
 let generation = 0;
@@ -25,6 +34,16 @@ let jumpToSection;
 let role = "admin";
 let routeLifetime;
 const allowedRoute = (route) => (route !== "accounts" || !demoRequest) && canOpen(role, route);
+
+workspaceMenu.addEventListener("click", () => {
+  workspaceMenu.setAttribute("aria-expanded", String(workspaceMenu.getAttribute("aria-expanded") === "false"));
+});
+
+nav.addEventListener("click", (event) => {
+  if (!event.target.closest("a")) return;
+  workspaceMenu.setAttribute("aria-expanded", "false");
+  if (workspaceMenu.getClientRects().length) main.focus({ preventScroll: true });
+});
 
 const icons = {
   people: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-4m-4-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8"/>',
@@ -440,6 +459,7 @@ async function start() {
       if (!updateAccount(status)) return;
     }
     if (role === "admin") attachLauncher(featureContext, navigate);
+    workspaceMenu.hidden = false;
     window.addEventListener("hashchange", render);
     render();
   } catch (error) {

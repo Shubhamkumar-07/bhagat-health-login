@@ -109,6 +109,11 @@ button:focus-visible, input:focus-visible {
   line-height: 1.55;
 }
 
+.intro picture {
+  display: block;
+  margin-top: auto;
+}
+
 .clinic-photo {
   display: block;
   width: 100%;
@@ -312,6 +317,35 @@ button:focus-visible, input:focus-visible {
   translate: 0 -50%;
 }
 
+.google-button {
+  width: 100%;
+  min-height: 48px;
+  background: #fff;
+  color: #233b2d;
+  border: 1px solid #cbd9ce;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-weight: 650;
+}
+
+.google-button:not(:disabled):hover { background: #f3f8f1; }
+.submit-button:disabled, .google-button:disabled { opacity: .65; }
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: .83rem;
+  margin: 15px 0;
+}
+
+.login-divider::before, .login-divider::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px solid #e4ece5;
+}
+
 .form-status {
   min-height: 1.3em;
   margin: 9px 0 0;
@@ -382,31 +416,36 @@ dialog p {
 
 @media (max-width: 680px) {
   .page {
-    padding-top: 22px;
+    padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   .login-card {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "auth" "intro";
+    grid-template-areas: "auth";
     max-width: 470px;
     border-radius: 23px;
   }
 
   .auth {
-    padding-block: 26px;
+    padding: 24px clamp(17px, 6vw, 32px);
   }
 
   .brand {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
   }
 
   .auth-heading {
-    margin-bottom: 24px;
+    margin-bottom: 18px;
   }
 
   .intro {
-    gap: 20px;
+    display: none;
   }
+
+  .field + .field { margin-top: 13px; }
+  .password-toggle { inset-block: 0; }
+  .account-help { padding-top: 12px; }
 }
 
 .demo-link { color: #215b40; font-weight: 700; text-underline-offset: 3px; }
