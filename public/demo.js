@@ -1,5 +1,6 @@
 import { clinicDateTime, nextVisitActions, worklistSummary } from "./visits.js";
 import { defaults, importedServiceOwners } from "./schema.js";
+import { createClinicalDemo } from "./clinical-demo.js";
 
 export function createDemoRequest() {
   const sections = new Map();
@@ -21,8 +22,10 @@ export function createDemoRequest() {
     { id: "DEMO-1003", name: "Sample patient B", pair: 2, mergedInto: "" },
     { id: "DEMO-1004", name: "Sample patient B (duplicate)", pair: 2, mergedInto: "" },
   ];
+  const clinical = createClinicalDemo(visits);
 
   return function demoRequest(path, method, data) {
+    if (path.startsWith("/api/clinical/")) return clinical(path, method, data);
     const url = new URL(path, "https://demo.invalid");
     if (url.pathname === "/api/visits" && method === "GET") {
       const selected = url.searchParams.get("date");

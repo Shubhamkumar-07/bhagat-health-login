@@ -1,5 +1,5 @@
 export const roleWorkspaces = {
-  frontdesk: ["frontdesk"], doctor: ["doctor"], lab: ["lab-workspace"], ipd: ["ipd"],
+  frontdesk: ["frontdesk"], doctor: ["doctor", "clinical"], lab: ["lab-workspace"], ipd: ["ipd"],
   pharmacy: ["pharmacy-workspace"], reports: ["reports"],
 };
 

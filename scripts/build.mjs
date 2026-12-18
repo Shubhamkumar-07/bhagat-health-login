@@ -19,6 +19,10 @@ await Promise.all([
   copyFile("public/access.js", "dist/server/access.js"),
   copyFile("public/visits.js", "dist/server/visits.js"),
   copyFile("worker/frontdesk.js", "dist/server/frontdesk.js"),
+  copyFile("public/rx-language.js", "dist/server/rx-language.js"),
+  copyFile("worker/clinical.js", "dist/server/clinical.js"),
+  copyFile("worker/engagement.js", "dist/server/engagement.js"),
+  copyFile("worker/rx-fhir.js", "dist/server/rx-fhir.js"),
 ]);
 const worker = await readFile("worker/index.js", "utf8");
 await writeFile("dist/server/index.js", `const assets = ${JSON.stringify(assets)};\nconst appointmentCatalog = ${JSON.stringify(appointmentServices)};\nconst formerAppointmentCatalog = ${JSON.stringify(formerAppointmentServices)};\nconst defaultDoctors = ${JSON.stringify({ imported: importedServiceOwners, staff })};\n${worker}`);

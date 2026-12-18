@@ -1,5 +1,6 @@
 import { roleWorkspaces } from "./access.js";
 import { handleVisitRequest } from "./frontdesk.js";
+import { handleClinical } from "./clinical.js";
 
 const account = "admin@bhagathealth.example";
 const credentialSection = "admin-password";
@@ -19,6 +20,7 @@ const demoAssets = new Set([
   "/workspace.css", "/other.css", "/modules.css", "/workspace.js", "/schema.js", "/forms.js",
   "/other.js", "/templates.js", "/launcher.js", "/account.js", "/modules.js", "/robin.js",
   "/robin-data.js", "/demo.js", "/access.js", "/visits.js", "/accounts.js",
+  "/clinical.js", "/clinical.css", "/rx-language.js", "/clinical-demo.js",
 ]);
 const headers = {
   "Cache-Control": "no-store",
@@ -376,6 +378,7 @@ export default {
       if (path === "/api/visits" || path.startsWith("/api/visits/")) {
         return await handleVisitRequest(request, url, { db: env.DB, role: status.role, now, json, lookups: () => visitLookups(env.DB) });
       }
+      if (path.startsWith("/api/clinical/")) return await handleClinical(request, url, { env, actor: credential, now, json });
       if (path.startsWith("/api/") && status.role !== "admin") {
         return json({ error: "Your role does not have access to this area." }, 403);
       }

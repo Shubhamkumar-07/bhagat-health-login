@@ -9,8 +9,9 @@ import { loadRobin } from "./robin.js";
 import { createDemoRequest } from "./demo.js";
 import { canOpen, roleLabels, roleWorkspaces } from "./access.js";
 import { loadAccounts } from "./accounts.js";
+import { loadClinical, loadClinicalSettings } from "./clinical.js";
 const demoRequest = location.pathname === "/demo" ? createDemoRequest() : null;
-const workspaceRoutes = { ...moduleRoutes, accounts: loadAccounts, robin: loadRobin,
+const workspaceRoutes = { ...moduleRoutes, accounts: loadAccounts, clinical: loadClinical, "clinical-settings": loadClinicalSettings, robin: loadRobin,
   "robin-prescriptions": (ctx, isCurrent) => loadRobin(ctx, isCurrent, "prescriptions"),
 };
 
@@ -55,7 +56,9 @@ async function api(path, method = "GET", data) {
   if (demoRequest) return demoRequest(path, method, data);
   const response = await fetch(path, {
     method,
-    ...(data === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+    ...(data instanceof FormData ? { body: data } : data === undefined ? {} : {
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    }),
   });
   if (response.status === 401) {
     location.replace("/");
@@ -352,8 +355,9 @@ async function render() {
     `<a href="#${id}" ${id === navKey(key) ? 'aria-current="page"' : ""}>${icon(symbol)}${name}</a>`).join("");
   const isWorkspace = Object.hasOwn(workspaceRoutes, key);
   const workspacesOpen = isWorkspace || nav.querySelector(".workspace-links")?.open;
-  const workspaceNav = key === "accounts" || (role === "admin" && !demoRequest)
-    ? [...moduleLinks, ["accounts", "Staff accounts", "people"]] : moduleLinks;
+  const workspaceNav = [...moduleLinks, ["clinical", "Prescriptions & scans", "bill"],
+    ...(role === "admin" ? [["clinical-settings", "Clinical settings", "clinic"]] : []),
+    ...(role === "admin" && !demoRequest ? [["accounts", "Staff accounts", "people"]] : [])];
   nav.innerHTML = `<details class="workspace-links" ${workspacesOpen ? "open" : ""}><summary>Workspaces</summary>
     <div class="nav-group">${linksFor(workspaceNav)}</div></details>` +
     groups.filter(([, links]) => links.some(([route]) => allowedRoute(route)))
@@ -368,7 +372,7 @@ async function render() {
   try {
     const preferences = preferenceSections[key];
     if (isWorkspace) {
-      await workspaceRoutes[key]({ ...featureContext, signal: routeLifetime.signal }, () => current === generation);
+      await workspaceRoutes[key]({ ...featureContext, signal: routeLifetime.signal, selection: section, role }, () => current === generation);
     } else if (Object.hasOwn(otherRoutes, key)) {
       await otherRoutes[key](featureContext, () => current === generation);
     } else if (preferences) {

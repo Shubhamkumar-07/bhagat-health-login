@@ -11,7 +11,8 @@ export const moduleLinks = [
 
 const modules = {
   doctor: { title: "Doctor workspace", text: "Review the consultation queue and request work from other departments.", field: "visit",
-    links: [["eye-library", "Ophthalmic library", "Examination labels"], ["form-templates", "Doctor forms", "Open reusable templates"]] },
+    links: [["clinical", "Prescriptions & scans", "Compose prescriptions and attach paper records"],
+      ["eye-library", "Ophthalmic library", "Examination labels"], ["form-templates", "Doctor forms", "Open reusable templates"]] },
   frontdesk: { title: "Frontdesk", text: "Register walk-ins, check in appointments, and see who is waiting.", field: "visit",
     links: [["appointments", "Appointment services", "Manage the service catalogue"], ["clinic", "Registration settings", "Manage clinic defaults", "registration"], ["billing", "Billing preferences", "Open billing setup"]] },
   "lab-workspace": { title: "Lab workspace", text: "Work through requests from the consultation queue.", field: "lab",
@@ -136,10 +137,11 @@ async function loadOperations(key, ctx, isCurrent) {
       <dl class="merge-review">${[["Visit ID", row.id], ["Service", serviceName(row.service)], ["Doctor", doctorName(row.doctor)],
         ...statuses.map(([field, label]) => [label, labelFor(row[field]) || "No request"])]
         .map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join("")}</dl>
-      <p class="field-hint" role="status"></p><div class="module-dialog-actions">${buttons.map(([field, state, label]) =>
+      <p class="field-hint" role="status"></p><div class="module-dialog-actions">${key === "doctor" ? '<button type="button" class="secondary" data-clinical>Prescriptions &amp; scans</button>' : ""}${buttons.map(([field, state, label]) =>
         `<button type="button" class="primary" data-field="${field}" data-state="${state}">${label}</button>`).join("")}</div>`;
     const details = modal.querySelector("dl");
     modal.querySelector(".dialog-close").onclick = () => modal.close();
+    modal.querySelector("[data-clinical]")?.addEventListener("click", () => navigate("clinical", row.id));
     modal.querySelectorAll("[data-field]").forEach((control) => {
       control.onclick = async () => {
         const all = [...modal.querySelectorAll("[data-field]")];
