@@ -330,6 +330,11 @@ button:focus-visible, input:focus-visible {
 
 .google-button:not(:disabled):hover { background: #f3f8f1; }
 .submit-button:disabled, .google-button:disabled { opacity: .65; }
+.email-account-link { justify-content: center; width: 100%; text-align: center; }
+.email-account-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.email-account-actions .submit-button { padding-inline: 12px; }
+.email-account-actions .text-button { justify-content: center; font-size: .9rem; }
+#email-sign-in .form-status { margin-bottom: 0; }
 
 .login-divider {
   display: flex;

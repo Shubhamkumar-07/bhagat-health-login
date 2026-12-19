@@ -1,7 +1,7 @@
 import { roleWorkspaces } from "./access.js";
 import { handleVisitRequest } from "./frontdesk.js";
 import { handleClinical } from "./clinical.js";
-import { firebaseProject, gmailAddress, googleAdminBinding, isAppOrigin, isGoogleAdmin, verifiedGoogleIdentity } from "./google-auth.js";
+import { firebaseProject, gmailAddress, googleAdminBinding, isAppOrigin, isGoogleAdmin, verifiedFirebaseIdentity } from "./google-auth.js";
 
 const account = "admin@bhagathealth.example";
 const credentialSection = "admin-password";
@@ -22,6 +22,7 @@ const demoAssets = new Set([
   "/other.js", "/templates.js", "/launcher.js", "/account.js", "/modules.js", "/robin.js",
   "/robin-data.js", "/demo.js", "/access.js", "/visits.js", "/accounts.js",
   "/clinical.js", "/clinical.css", "/rx-language.js", "/clinical-demo.js",
+  "/personal-workspace.js",
 ]);
 const headers = {
   "Cache-Control": "no-store",
@@ -70,6 +71,10 @@ function dayInClinic(now) {
 }
 
 function accountStatus(credential, now) {
+  if (credential.role === "personal") {
+    const { email, name, role, authMethod } = credential;
+    return { email, name, role, authMethod, mustChangePassword: false };
+  }
   if (credential.authMethod === "google") {
     return { email: credential.email, name: credential.name, role: credential.role, authMethod: "google", mustChangePassword: false };
   }
@@ -96,6 +101,10 @@ async function getSession(request, env, now) {
   if (!found) return null;
   const db = env.DB;
   const token = await digest(found[1]);
+  const project = firebaseProject(env);
+  const personal = project && await db.prepare(`SELECT identity, email, provider AS authMethod FROM workspace_personal_sessions
+    WHERE token_hash=? AND expires>? AND substr(identity, 1, ?)=?`).bind(token, now, project.length + 1, project + ":").first();
+  if (personal) return { token, credential: { ...personal, role: "personal", name: "Personal workspace" } };
   const staff = await db.prepare(`SELECT a.email, a.name, a.role, a.hash, a.salt, a.changed_on AS changedOn,
       a.must_change AS mustChange, s.auth_method AS authMethod
       FROM workspace_sessions s JOIN workspace_accounts a ON a.email=s.user_email
@@ -154,6 +163,7 @@ async function createSession(request, env, now, credential, staff, authMethod) {
   await db.batch([
     db.prepare("DELETE FROM login_limits WHERE bucket<=?").bind(Math.floor(now / 300) - (authMethod === "google" ? 1 : 0)),
     db.prepare("DELETE FROM workspace_sessions WHERE expires<=? OR token_hash=?").bind(now, previous?.token ?? ""),
+    db.prepare("DELETE FROM workspace_personal_sessions WHERE token_hash=?").bind(previous?.token ?? ""),
     db.prepare("INSERT INTO workspace_sessions(token_hash, expires, user_email, credential_salt, auth_method) VALUES (?, ?, ?, ?, ?)")
       .bind(staff ? await digest(token) : await sessionHash(token, credential), now + lifetime,
         staff ? credential.email : null, binding, authMethod),
@@ -161,16 +171,63 @@ async function createSession(request, env, now, credential, staff, authMethod) {
   return json(accountStatus({ ...credential, authMethod }, now), 200, { "Set-Cookie": cookie(token, lifetime) });
 }
 
-async function loginWithGoogle(request, env, now) {
+async function loginWithFirebase(request, env, now, provider) {
   const project = firebaseProject(env);
-  if (!project) return json({ error: "Google sign-in is awaiting Firebase setup." }, 503);
+  if (!project) return json({ error: "Account sign-in is temporarily unavailable." }, 503);
   const { idToken } = await request.json() ?? {};
-  const identity = await verifiedGoogleIdentity(idToken, project, now);
-  if (!identity) return json({ error: "Your Google sign-in could not be verified. Try again." }, 401);
-  if (isGoogleAdmin(identity, env)) return createSession(request, env, now, await getCredential(env), false, "google");
-  const credential = gmailAddress(identity.email) ? await activeStaff(env.DB, identity.email) : null;
-  if (!credential) return json({ error: "This Google account has no clinic access. Contact your clinic administrator." }, 403);
-  return createSession(request, env, now, credential, true, "google");
+  const identity = await verifiedFirebaseIdentity(idToken, project, now, provider);
+  if (!identity) return json({ error: "Your sign-in could not be verified. Try again." }, 401);
+  if (provider === "google.com") {
+    if (isGoogleAdmin(identity, env)) return createSession(request, env, now, await getCredential(env), false, "google");
+    const staff = gmailAddress(identity.email) ? await activeStaff(env.DB, identity.email) : null;
+    if (staff) return createSession(request, env, now, staff, true, "google");
+  }
+
+  const db = env.DB;
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const previous = await getSession(request, env, now);
+  const authMethod = provider === "google.com" ? "google" : "email";
+  await db.batch([
+    db.prepare("DELETE FROM workspace_sessions WHERE token_hash=?").bind(previous?.token ?? ""),
+    db.prepare("DELETE FROM workspace_personal_sessions WHERE expires<=? OR token_hash=?").bind(now, previous?.token ?? ""),
+    db.prepare("INSERT INTO workspace_personal_sessions(token_hash, expires, identity, email, provider) VALUES (?, ?, ?, ?, ?)")
+      .bind(await digest(token), now + lifetime, project + ":" + identity.uid, identity.email, authMethod),
+  ]);
+  return json(accountStatus({ role: "personal", authMethod, email: identity.email, name: "Personal workspace" }, now),
+    200, { "Set-Cookie": cookie(token, lifetime) });
+}
+
+async function personalWorkspace(request, db, identity) {
+  if (request.method === "GET") {
+    const row = await db.prepare("SELECT content, revision FROM workspace_personal_data WHERE identity=?").bind(identity).first();
+    return json(row ? { state: JSON.parse(row.content), revision: row.revision } : { state: {}, revision: 0 });
+  }
+  if (request.method !== "PUT") return json({ error: "Method not allowed." }, 405);
+  const reader = request.body?.getReader();
+  if (!reader) return json({ error: "Workspace data is required." }, 400);
+  const decoder = new TextDecoder();
+  let size = 0;
+  let body = "";
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    size += chunk.value.byteLength;
+    if (size > 750_000) {
+      await reader.cancel();
+      return json({ error: "The workspace reached its storage limit. Remove some sample records and try again." }, 413);
+    }
+    body += decoder.decode(chunk.value, { stream: true });
+  }
+  const { state, revision } = JSON.parse(body + decoder.decode()) ?? {};
+  if (!state || !["sections", "history", "visits", "patients"].every((key) => Array.isArray(state[key])) ||
+      !state.clinical || !["records", "drugs", "milestones"].every((key) => Array.isArray(state.clinical[key])) ||
+      !Number.isSafeInteger(revision) || revision < 0) return json({ error: "Invalid workspace data." }, 400);
+  const content = JSON.stringify(state);
+  const write = revision === 0
+    ? await db.prepare("INSERT INTO workspace_personal_data(identity, content, revision) VALUES (?, ?, 1) ON CONFLICT DO NOTHING")
+      .bind(identity, content).run()
+    : await db.prepare("UPDATE workspace_personal_data SET content=?, revision=revision+1 WHERE identity=? AND revision=?")
+      .bind(content, identity, revision).run();
+  return write.meta.changes ? json({ revision: revision + 1 })
+    : json({ error: "This workspace was saved in another tab. Reload to get the latest data." }, 409);
 }
 
 async function firebaseHelper(request, url, env) {
@@ -401,7 +458,8 @@ export default {
       }
 
       if (path === "/api/login" && method === "POST") return await login(request, env, now);
-      if (path === "/api/google/login" && method === "POST") return await loginWithGoogle(request, env, now);
+      if (path === "/api/google/login" && method === "POST") return await loginWithFirebase(request, env, now, "google.com");
+      if (path === "/api/email/login" && method === "POST") return await loginWithFirebase(request, env, now, "password");
       if (path === "/api/google/config" && method === "GET") {
         const origin = url.searchParams.get("origin") ?? url.origin;
         if (!isAppOrigin(origin, url, env)) return json({ error: "Google sign-in is unavailable on this domain." }, 403);
@@ -428,8 +486,16 @@ export default {
       const status = accountStatus(credential, now);
       if (path === "/api/session" && method === "GET") return json(status);
       if (path === "/api/logout" && method === "POST") {
-        await env.DB.prepare("DELETE FROM workspace_sessions WHERE token_hash=?").bind(token).run();
+        const table = status.role === "personal" ? "workspace_personal_sessions" : "workspace_sessions";
+        await env.DB.prepare(`DELETE FROM ${table} WHERE token_hash=?`).bind(token).run();
         return json({}, 200, { "Set-Cookie": cookie("", 0) });
+      }
+
+      if (path === "/api/personal-workspace" && status.role === "personal") {
+        return await personalWorkspace(request, env.DB, credential.identity);
+      }
+      if (path.startsWith("/api/") && status.role === "personal") {
+        return json({ error: "This action requires a clinic account." }, 403);
       }
 
       if (path === "/api/change-password" && method === "POST") {

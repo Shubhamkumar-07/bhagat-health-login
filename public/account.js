@@ -20,6 +20,7 @@ export function configureAccount({ main, api, signOut }) {
   const launcher = document.querySelector("#open-launcher");
   const sidebarNavigation = document.querySelector("#navigation");
   const dialog = document.querySelector("#account-dialog");
+  const clinicPassword = (status) => status.role !== "personal" && status.authMethod !== "google";
 
   function openChangeForm(required = false, firstSignIn = false) {
     dialog.classList.remove("account-menu");
@@ -74,7 +75,7 @@ export function configureAccount({ main, api, signOut }) {
   }
 
   function update(status) {
-    header.classList.toggle("expiry-soon", status.authMethod !== "google" && status.daysRemaining <= 45);
+    header.classList.toggle("expiry-soon", clinicPassword(status) && status.daysRemaining <= 45);
     if (!status.mustChangePassword) return true;
 
     launcher.hidden = true;
@@ -98,10 +99,10 @@ export function configureAccount({ main, api, signOut }) {
         <span class="account-initials" aria-hidden="true">BH</span><div><h2 id="account-title">Account settings</h2><strong>${e(status.name)}</strong><p>${e(roleLabels[status.role])} · ${e(status.email)}</p></div>
         <button type="button" class="icon-button dialog-close" aria-label="Close account settings" autofocus>×</button></div>
         <div class="account-menu-body">
-          ${status.authMethod === "google" ? '<p class="password-expiry">Signed in with Google</p>' :
+          ${!clinicPassword(status) ? `<p class="password-expiry">Signed in with ${status.authMethod === "google" ? "Google" : "email"}</p>` :
             `<p class="password-expiry ${status.daysRemaining <= 45 ? "expiry-warning" : ""}">${e(expiryText(status))}</p>
             <p class="field-hint">Last changed ${e(displayDate(status.changedOn))} · Six-month expiry</p>`}
-          <div class="account-menu-actions">${status.authMethod === "google" ? "" : '<button class="primary account-change" type="button">Change password</button>'}
+          <div class="account-menu-actions">${clinicPassword(status) ? '<button class="primary account-change" type="button">Change password</button>' : ""}
             <button class="secondary account-signout" type="button">Sign out</button></div>
         </div>`;
       dialog.querySelector(".dialog-close").onclick = () => dialog.close();

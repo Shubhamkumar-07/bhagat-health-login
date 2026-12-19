@@ -1,4 +1,4 @@
-import { bindGoogleSignIn } from "./google-login.js";
+import { bindEmailSignIn, bindGoogleSignIn } from "./google-login.js";
 
 const form = document.querySelector("#login-form");
 const email = document.querySelector("#email");
@@ -9,11 +9,14 @@ const status = document.querySelector("#login-status");
 const passwordHelp = document.querySelector("#password-help");
 const submit = form.querySelector("[type=submit]");
 const google = document.querySelector("#google-sign-in");
+const emailButton = document.querySelector("#open-email-sign-in");
+const emailDialog = document.querySelector("#email-sign-in");
 const storageKey = "bhagat-health:remembered-email";
 
 function setBusy(busy, message = "") {
   submit.disabled = busy;
   google.disabled = busy;
+  emailButton.disabled = busy;
   status.textContent = message;
 }
 
@@ -21,8 +24,14 @@ function openWorkspace(result) {
   location.replace(result.role === "frontdesk" ? "/workspace#frontdesk" : "/workspace");
 }
 
-if (new URLSearchParams(location.search).get("password") === "changed") {
+const query = new URLSearchParams(location.search);
+if (query.get("password") === "changed") {
   status.textContent = "Password changed. Sign in with your new password.";
+  history.replaceState(null, "", location.pathname);
+}
+if (query.get("email") === "verified" || query.get("email") === "reset") {
+  emailDialog.showModal();
+  emailDialog.querySelector('[role="status"]').textContent = "Enter your email and password to continue.";
   history.replaceState(null, "", location.pathname);
 }
 
@@ -82,4 +91,7 @@ form.addEventListener("submit", async (event) => {
 
 submit.disabled = false;
 google.disabled = false;
+emailButton.disabled = false;
 bindGoogleSignIn(google, setBusy, openWorkspace);
+bindEmailSignIn(emailDialog, openWorkspace);
+emailButton.addEventListener("click", () => emailDialog.showModal());

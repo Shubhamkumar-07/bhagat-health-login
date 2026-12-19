@@ -2,11 +2,11 @@ import { clinicDateTime, nextVisitActions, worklistSummary } from "./visits.js";
 import { defaults, importedServiceOwners } from "./schema.js";
 import { createClinicalDemo } from "./clinical-demo.js";
 
-export function createDemoRequest() {
-  const sections = new Map();
-  const history = [];
+export function createDemoRequest(state = {}, reviewer = "Demo reviewer") {
+  const sections = new Map(state.sections);
+  const history = state.history ?? [];
   const { date } = clinicDateTime();
-  const visits = [
+  const visits = state.visits ?? [
     ["Sample visit A", "09:00", "Booked", "", "", ""],
     ["Sample visit B", "09:30", "Arrived", "", "", ""],
     ["Sample visit C", "10:00", "In consultation", "Processing", "Requested", "Requested"],
@@ -16,15 +16,15 @@ export function createDemoRequest() {
     id: "DEMO-V" + (101 + index), label, date, time, service: "BH-S103", doctor: "catalogue-niraj",
     source: "appointment", visit, lab, ipd, pharmacy,
   }));
-  const patients = [
+  const patients = state.patients ?? [
     { id: "DEMO-1001", name: "Sample patient A", pair: 1, mergedInto: "" },
     { id: "DEMO-1002", name: "Sample patient A (duplicate)", pair: 1, mergedInto: "" },
     { id: "DEMO-1003", name: "Sample patient B", pair: 2, mergedInto: "" },
     { id: "DEMO-1004", name: "Sample patient B (duplicate)", pair: 2, mergedInto: "" },
   ];
-  const clinical = createClinicalDemo(visits);
+  const clinical = createClinicalDemo(visits, state.clinical);
 
-  return function demoRequest(path, method, data) {
+  function demoRequest(path, method, data) {
     if (path.startsWith("/api/clinical/")) return clinical(path, method, data);
     const url = new URL(path, "https://demo.invalid");
     if (url.pathname === "/api/visits" && method === "GET") {
@@ -80,12 +80,16 @@ export function createDemoRequest() {
       }
       if (from.pair !== to.pair) throw new Error("These records belong to different sample patients.");
       const merged = { fromId: from.id, fromName: from.name, toId: to.id, toName: to.name,
-        staff: "Demo reviewer", time: new Date().toISOString() };
+        staff: reviewer, time: new Date().toISOString() };
       from.mergedInto = to.id;
       history.unshift(merged);
       return { merged: structuredClone(merged) };
     }
 
-    throw new Error("This action requires an administrator sign-in.");
-  };
+    throw new Error("This action requires a clinic account.");
+  }
+
+  demoRequest.snapshot = () => structuredClone({ sections: Array.from(sections), history, visits, patients,
+    clinical: clinical.snapshot() });
+  return demoRequest;
 }

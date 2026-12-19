@@ -26,7 +26,8 @@
             </div>
 
             <button class="google-button" id="google-sign-in" type="button" disabled>Continue with Google</button>
-            <p class="login-divider">or sign in with email</p>
+            <button class="text-button email-account-link" id="open-email-sign-in" type="button" disabled>Sign in or create an account with email</button>
+            <p class="login-divider">Clinic staff sign-in</p>
             <form id="login-form" method="post">
               <div class="field">
                 <label for="email">Email address</label>
@@ -88,6 +89,28 @@
       <p>Contact your clinic administrator for help resetting your password.</p>
       <form method="dialog">
         <button class="submit-button" autofocus>Back to sign in</button>
+      </form>
+    </dialog>
+
+    <dialog id="email-sign-in" aria-labelledby="email-sign-in-title">
+      <h2 id="email-sign-in-title">Sign in with email</h2>
+      <p>Create a verified account to use your personal workspace.</p>
+      <form method="post">
+        <div class="field">
+          <label for="personal-email">Email address</label>
+          <input id="personal-email" type="email" autocomplete="username" maxlength="320" required autofocus>
+        </div>
+        <div class="field">
+          <label for="personal-password">Password</label>
+          <input id="personal-password" type="password" autocomplete="current-password" maxlength="256" required>
+        </div>
+        <div class="email-account-actions">
+          <button type="submit" value="sign-in" class="submit-button">Sign in</button>
+          <button type="submit" value="create" class="google-button">Create account</button>
+          <button type="submit" value="reset" class="text-button" formnovalidate>Reset password</button>
+          <button type="submit" value="close" class="text-button" formnovalidate>Cancel</button>
+        </div>
+        <p class="form-status" role="status"></p>
       </form>
     </dialog>
   </body>

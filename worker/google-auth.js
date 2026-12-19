@@ -42,7 +42,7 @@ async function firebaseKeys() {
   return keys;
 }
 
-export async function verifiedGoogleIdentity(token, project, now) {
+export async function verifiedFirebaseIdentity(token, project, now, provider) {
   if (typeof token !== "string" || token.length > 16384 ||
     !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return null;
   const [headerPart, payloadPart, signaturePart] = token.split(".");
@@ -62,8 +62,8 @@ export async function verifiedGoogleIdentity(token, project, now) {
     !Number.isInteger(payload.iat) || payload.iat > now + 60 ||
     !Number.isInteger(payload.auth_time) || payload.auth_time > now + 60 || payload.auth_time < now - 600 ||
     typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128 ||
-    typeof payload.email !== "string" || payload.email_verified !== true ||
-    payload.firebase?.sign_in_provider !== "google.com") return null;
+    typeof payload.email !== "string" || !payload.email.trim() || payload.email.length > 320 ||
+    payload.email_verified !== true || payload.firebase?.sign_in_provider !== provider) return null;
 
   const jwk = (await firebaseKeys()).find((key) => key.kid === header.kid && key.kty === "RSA");
   if (!jwk) return null;

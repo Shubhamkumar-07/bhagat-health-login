@@ -1,14 +1,14 @@
 import { clinicDateTime } from "./visits.js";
 
-export function createClinicalDemo(visits) {
-  const records = new Map();
-  const milestones = new Map();
+export function createClinicalDemo(visits, state = {}) {
+  const records = new Map(state.records);
+  const milestones = new Map(state.milestones);
   const connections = { scans: true, rxNotice: false, labNotice: false, maskedCall: false };
-  const drugs = [
+  const drugs = state.drugs ?? [
     { id: "example-1", generic: "Carboxymethylcellulose sodium", brand: "Example brand A", strength: "", form: "Eye drops" },
     { id: "example-2", generic: "Sodium chloride", brand: "Example brand B", strength: "", form: "Solution" },
   ];
-  return (path, method, data) => {
+  function request(path, method, data) {
     if (path === "/api/clinical/settings") {
       if (method === "PUT") milestones.set(data.milestone, structuredClone(data));
       return { connections, milestones: Array.from(milestones.values(), (value) => structuredClone(value)) };
@@ -56,5 +56,11 @@ export function createClinicalDemo(visits) {
       return structuredClone(detail.engagement);
     }
     throw new Error("Provider connections are disabled in the sample workspace.");
-  };
+  }
+
+  request.snapshot = () => ({
+    records: Array.from(records, ([id, record]) => [id, { ...record, scans: [] }]),
+    milestones: Array.from(milestones), drugs,
+  });
+  return request;
 }

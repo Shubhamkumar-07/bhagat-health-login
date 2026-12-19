@@ -5,7 +5,7 @@ export const roleWorkspaces = {
 
 export const roleLabels = {
   admin: "Administrator", frontdesk: "Frontdesk", doctor: "Doctor", lab: "Lab", ipd: "IPD",
-  pharmacy: "Pharmacy", reports: "Reports",
+  pharmacy: "Pharmacy", reports: "Reports", personal: "Personal workspace",
 };
 
 export function canOpen(role, route) {

@@ -8,6 +8,7 @@ import { moduleLinks, moduleRoutes } from "./modules.js";
 import { canOpen, roleLabels, roleWorkspaces } from "./access.js";
 import { loadAccounts } from "./accounts.js";
 const demoRequest = location.pathname === "/demo" ? (await import("./demo.js")).createDemoRequest() : null;
+let personalRequest;
 
 function lazyRoute(load, name, ...args) {
   return async (ctx, isCurrent) => {
@@ -33,7 +34,9 @@ let noticeTimeout;
 let jumpToSection;
 let role = "admin";
 let routeLifetime;
-const allowedRoute = (route) => (route !== "accounts" || !demoRequest) && canOpen(role, route);
+const localWorkspace = () => personalRequest ?? demoRequest;
+const workspaceRole = () => role === "personal" ? "admin" : role;
+const allowedRoute = (route) => (route !== "accounts" || !localWorkspace()) && canOpen(workspaceRole(), route);
 
 workspaceMenu.addEventListener("click", () => {
   workspaceMenu.setAttribute("aria-expanded", String(workspaceMenu.getAttribute("aria-expanded") === "false"));
@@ -72,7 +75,11 @@ function icon(name) {
 const readable = (value) => value === undefined || value === null || value === "" ? "—" : e(value);
 
 async function api(path, method = "GET", data) {
-  if (demoRequest) return demoRequest(path, method, data);
+  const request = localWorkspace() ?? serverApi;
+  return request(path, method, data);
+}
+
+async function serverApi(path, method = "GET", data) {
   const response = await fetch(path, {
     method,
     ...(data instanceof FormData ? { body: data } : data === undefined ? {} : {
@@ -362,7 +369,7 @@ async function render() {
   }
   const known = Object.hasOwn(directories, requested) || Object.hasOwn(preferenceSections, requested)
     || Object.hasOwn(otherRoutes, requested) || Object.hasOwn(workspaceRoutes, requested) || requested === "departments" || requested === "payers";
-  const key = known && allowedRoute(requested) ? requested : roleWorkspaces[role]?.[0] ?? "staff";
+  const key = known && allowedRoute(requested) ? requested : role === "personal" ? "frontdesk" : roleWorkspaces[role]?.[0] ?? "staff";
   if (requested && requested !== key && requested !== "content") history.replaceState(null, "", "#" + key);
   routeLifetime?.abort();
   routeLifetime = new AbortController();
@@ -375,8 +382,8 @@ async function render() {
   const isWorkspace = Object.hasOwn(workspaceRoutes, key);
   const workspacesOpen = isWorkspace || nav.querySelector(".workspace-links")?.open;
   const workspaceNav = [...moduleLinks, ["clinical", "Prescriptions & scans", "bill"],
-    ...(role === "admin" ? [["clinical-settings", "Clinical settings", "clinic"]] : []),
-    ...(role === "admin" && !demoRequest ? [["accounts", "Staff accounts", "people"]] : [])];
+    ...(workspaceRole() === "admin" ? [["clinical-settings", "Clinical settings", "clinic"]] : []),
+    ...(role === "admin" && !localWorkspace() ? [["accounts", "Staff accounts", "people"]] : [])];
   nav.innerHTML = `<details class="workspace-links" ${workspacesOpen ? "open" : ""}><summary>Workspaces</summary>
     <div class="nav-group">${linksFor(workspaceNav)}</div></details>` +
     groups.filter(([, links]) => links.some(([route]) => allowedRoute(route)))
@@ -391,7 +398,7 @@ async function render() {
   try {
     const preferences = preferenceSections[key];
     if (isWorkspace) {
-      await workspaceRoutes[key]({ ...featureContext, signal: routeLifetime.signal, selection: section, role }, () => current === generation);
+      await workspaceRoutes[key]({ ...featureContext, signal: routeLifetime.signal, selection: section, role: workspaceRole() }, () => current === generation);
     } else if (Object.hasOwn(otherRoutes, key)) {
       await otherRoutes[key](featureContext, () => current === generation);
     } else if (preferences) {
@@ -432,15 +439,15 @@ function navigate(route, section) {
 }
 
 const featureContext = { main, modal, api, get, save, heading, icon, notify, makeTable, editDialog, navigate,
-  canOpen: allowedRoute, demo: Boolean(demoRequest) };
+  canOpen: allowedRoute, get demo() { return Boolean(localWorkspace()); } };
 
 async function signOut(event) {
   event?.preventDefault();
-  try { await api("/api/logout", "POST"); location.replace("/"); } catch (error) { notify(error.message, true); }
+  try { await serverApi("/api/logout", "POST"); location.replace("/"); } catch (error) { notify(error.message, true); }
 }
 
 const logoutForm = document.querySelector("#logout-form");
-const updateAccount = demoRequest ? null : configureAccount({ main, api, signOut });
+const updateAccount = demoRequest ? null : configureAccount({ main, api: serverApi, signOut });
 logoutForm.onsubmit = demoRequest ? (event) => { event.preventDefault(); location.assign("/"); } : signOut;
 async function start() {
   try {
@@ -450,15 +457,22 @@ async function start() {
       document.querySelector("#open-account").hidden = true;
       logoutForm.querySelector("button").textContent = "Exit demo";
     } else {
-      const status = await api("/api/session");
+      const status = await serverApi("/api/session");
       role = status.role;
-      document.querySelector(".identity").hash = roleWorkspaces[role]?.[0] ?? "staff";
+      if (role === "personal") {
+        const { openPersonalWorkspace } = await import("./personal-workspace.js");
+        personalRequest = await openPersonalWorkspace(serverApi);
+        document.title = "Personal workspace · Bhagat Health";
+        document.querySelector(".identity small").textContent = "Personal workspace";
+        document.querySelector("#personal-note").hidden = false;
+      }
+      document.querySelector(".identity").hash = role === "personal" ? "frontdesk" : roleWorkspaces[role]?.[0] ?? "staff";
       const accountButton = document.querySelector("#open-account");
       accountButton.lastChild.textContent = " " + roleLabels[role];
-      document.querySelector("#open-launcher").hidden = role !== "admin";
+      document.querySelector("#open-launcher").hidden = workspaceRole() !== "admin";
       if (!updateAccount(status)) return;
     }
-    if (role === "admin") attachLauncher(featureContext, navigate);
+    if (workspaceRole() === "admin") attachLauncher(featureContext, navigate);
     workspaceMenu.hidden = false;
     window.addEventListener("hashchange", render);
     render();
